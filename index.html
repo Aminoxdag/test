@@ -152,7 +152,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .dtx{white-space:pre-line;color:#c0c2c9;margin:0 0 6px;line-height:1.85}
 
 /* ===== ambient hero banner ===== */
-#hero{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(760px,100%);height:clamp(380px,58vh,560px);overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .7s ease;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
+#hero{position:absolute;top:0;left:50%;transform:translateX(-50%);width:100vw;max-width:100vw;height:clamp(380px,58vh,560px);overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .7s ease;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
 #hero.show{opacity:1}
 #hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
 #hero video.on{opacity:.38}
@@ -856,7 +856,7 @@ function heroPrepare(v, url) {
   return new Promise(resolve => {
     let done = false;
     const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = null; resolve(ok); };
-    const to = setTimeout(() => finish(false), 8000);
+    const to = setTimeout(() => finish(false), 20000);
     v.onerror = () => finish(false);
     v.onloadedmetadata = () => {
       const d = v.duration;
@@ -864,7 +864,7 @@ function heroPrepare(v, url) {
       else if (isFinite(d) && d > 2) { try { v.currentTime = Math.random() * Math.max(0.1, d - 1); } catch (e) {} }
     };
     v.oncanplay = () => finish(true);
-    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.removeAttribute('controls');
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.referrerPolicy = 'no-referrer'; v.removeAttribute('controls');
     v.src = url; v.load();
   });
 }
@@ -882,7 +882,8 @@ async function heroSegment(gen, first) {
     if (ready.ok) break;
     ready = null;
   }
-  if (!ready || !ready.ok || gen !== HERO.gen) { HERO.playing = false; return; }
+  if (!ready || !ready.ok) { if (gen === HERO.gen) HERO.segT = setTimeout(() => heroSegment(gen, true), 3000); return; }
+  if (gen !== HERO.gen) return;
   const v = HERO.vids[ready.idx], other = HERO.vids[1 - ready.idx];
   try { await v.play(); } catch (e) { if (gen === HERO.gen) { HERO.playing = false; } return; }
   if (gen !== HERO.gen) { v.pause(); return; }
