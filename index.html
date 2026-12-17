@@ -22,8 +22,9 @@ button,a,input,select,label{touch-action:manipulation}
 main{padding:14px 14px 112px}
 @media(min-width:760px){main{padding:22px 24px 120px}}
 header{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px;min-height:60px;padding:6px 14px;padding-top:calc(6px + env(safe-area-inset-top));background:rgba(5,5,6,.96);border-bottom:1px solid var(--bd)}
-header h1{flex:1;margin:0;font-size:19px;font-weight:750;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hi{display:flex;align-items:center;gap:8px}
+header h1{flex:1;min-width:0;margin:0;font-size:19px;font-weight:750;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hi{display:flex;align-items:center;gap:8px;flex:none}
+.hi .authchip{width:auto;min-height:48px;padding:0 16px;white-space:nowrap;flex:none}
 .hi button,.back{width:48px;height:48px;border-radius:14px;background:var(--s2);border:1px solid var(--bd);color:var(--tx);font-size:19px;display:inline-flex;align-items:center;justify-content:center}
 .back{flex:none;font-size:22px}
 .fav.on{color:#ff707a}.fav.on svg{fill:currentColor}
@@ -82,7 +83,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .seg button.on{background:#f4f4f6;color:#0a0a0c}
 .librow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .librow .chip{justify-content:center;min-height:52px;border-radius:16px;font-size:15px;width:100%}
-.authchip{background:var(--s2)}
+.authchip{background:var(--s2);white-space:nowrap;flex:none}
 .stl{min-height:24px;text-align:center;font-size:13px;color:var(--mut);margin-top:10px;font-weight:600}
 .stl.er{color:#e8a99f}
 .hist{margin-top:14px;text-align:center}
@@ -123,7 +124,7 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .cardfav{position:absolute;top:6px;inset-inline-start:6px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.22);z-index:2}
 .cardfav svg{width:21px;height:21px}
 .cardfav.on{color:#ff707a}.cardfav.on svg{fill:currentColor}
-.filester-btn{display:flex;align-items:center;justify-content:center;gap:6px;min-height:50px;margin-top:12px;padding:0 12px;border-radius:14px;background:#f4f4f6;color:#0a0a0c;text-decoration:none;font-size:14.5px;font-weight:800;transition:background .15s,transform .1s}
+.filester-btn{display:flex;align-items:center;justify-content:center;gap:4px;min-height:50px;margin-top:12px;padding:0 8px;border-radius:14px;background:#f4f4f6;color:#0a0a0c;text-decoration:none;font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;transition:background .15s,transform .1s}
 .filester-btn:hover{background:#fff}
 .filester-btn:active{transform:scale(.98)}
 .filester-btn.big{min-height:56px;font-size:16px;margin-top:0;padding:0 26px}
@@ -661,9 +662,10 @@ function onFilter() {
 let stack = [{v:'home'}];
 const cur = () => stack[stack.length - 1];
 let ANIM = null;
-function go(v, a) { cur().y = scrollY; stack.push({v, a}); history.pushState({}, ''); ANIM = 1; render(); scrollTo(0, 0); }
-function root(v) { stack = [{v}]; ANIM = 0; render(); scrollTo(0, 0); }
-window.addEventListener('popstate', () => { if (stack.length > 1) { stack.pop(); ANIM = -1; render(); scrollTo(0, cur().y || 0); } });
+const ROOTV = new Set(['search', 'studios', 'favs', 'settings']);
+function go(v, a) { cur().y = scrollY; stack.push({v, a}); history.pushState({d: stack.length}, ''); ANIM = 1; render(); scrollTo(0, 0); }
+function root(v) { stack = [{v}]; history.replaceState({d: 1}, ''); ANIM = 0; render(); scrollTo(0, 0); }
+window.addEventListener('popstate', e => { const d = e.state && e.state.d; if (typeof d === 'number') { if (d >= stack.length) return; while (stack.length > Math.max(1, d)) stack.pop(); } else if (stack.length > 1) stack.pop(); else return; ANIM = -1; render(); scrollTo(0, cur().y || 0); });
 
 const HEART = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/></svg>';
 const NAVI = {search:'<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', studios:'<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>', favs:'<path d="M12 21s-8-5-9.5-10A5 5 0 0 1 12 7a5 5 0 0 1 9.5 4C20 16 12 21 12 21z"/>', settings:'<path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
@@ -677,6 +679,7 @@ function render() {
   document.documentElement.lang = S.lang; document.documentElement.dir = S.lang === 'ar' ? 'rtl' : 'ltr';
   document.body.className = S.theme === 'dim' ? 'dim' : '';
   const c = cur(); if (c.v === 'home') c.v = 'search';
+  if (ROOTV.has(c.v) && stack.length > 1) stack = [c]; /* a root view is never a sub-page: no back arrow on home */
   const sub = stack.length > 1; let title = '', body = '';
   if (c.v === 'search') body = searchV();
   else if (c.v === 'studios') { title = t('studios'); body = studiosV(); }
