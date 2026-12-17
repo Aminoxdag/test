@@ -8,6 +8,7 @@
 <meta name="referrer" content="no-referrer">
 <title>Vixen Filmography</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://raw.githubusercontent.com"><link rel="dns-prefetch" href="https://raw.githubusercontent.com"><link rel="preconnect" href="https://pomf2.lain.la"><link rel="dns-prefetch" href="https://pomf2.lain.la">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500&display=swap">
 <style>
 :root{--bg:#050507;--s1:#0b0b0e;--s2:#121216;--bd:#1d1d22;--tx:#e8e9ee;--mut:#80828c;--ac:#c9ccd4;--er:#d9695a;color-scheme:dark;--serif:Georgia,"Iowan Old Style","Noto Naskh Arabic",serif}
@@ -158,10 +159,13 @@ main.nohero #hero{display:none}
 #hero video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
 #hero video.on{opacity:.38}
 #hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.55),rgba(5,5,7,.05) 34%,rgba(5,5,7,.38) 62%,var(--bg) 99%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.55))}
-#hero .htitle{position:absolute;left:0;right:0;bottom:196px;text-align:center;font:400 34px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.82);text-shadow:0 2px 24px rgba(0,0,0,.8)}
+#hero .htitle{position:absolute;left:0;right:0;bottom:264px;text-align:center;font:400 34px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.82);text-shadow:0 2px 24px rgba(0,0,0,.8)}
 #hero .hhint{position:absolute;left:0;right:0;bottom:86px;text-align:center;font-size:20px;color:rgba(232,233,238,.55);animation:hint 2.2s ease-in-out infinite}
 @keyframes hint{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(6px);opacity:.85}}
-main .top{margin-top:-166px}
+main .top{margin-top:-218px}
+.librow{display:flex;justify-content:center;margin-top:12px;position:relative;z-index:15}
+.libchip{margin:0;min-height:40px;background:rgba(11,11,14,.55);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4)}
+.libchip.on{background:#e8e9ee;color:#000;border-color:#e8e9ee;font-weight:600}
 main.nohero .top{margin-top:0}
 @media(prefers-reduced-motion:reduce){#hero video{transition:none}#hero .hhint{animation:none}}
 </style>
@@ -193,7 +197,7 @@ const T = {
 ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الفيلم.',translating:'جارٍ ترجمة الوصف...',tr_quota:'تم الوصول إلى حد الترجمة المجاني لهذا اليوم. حاول لاحقاً أو غيّر اللغة إلى English من الإعدادات.',tr_timeout:'انتهت مهلة خدمة الترجمة.',tr_net:'تعذر الاتصال بخدمة الترجمة.',tr_empty:'تعذرت ترجمة الوصف الآن.',tr_http:'خدمة الترجمة غير متاحة حالياً.',searching:'جاري البحث…',results:'نتيجة',tags:'الوسوم',director:'المخرج',cast:'الأداء',trailer:'العرض التشويقي',filester:'▶ المشاهدة على Filester',total:'مشهد',workedWith:'عملت مع',age:'العمر',gallery:'صور',years:'السنوات',home:'الرئيسية',search:'بحث',studios:'الاستوديوهات',favs:'المفضلة',settings:'الإعدادات',scenes:'المشاهد',performers:'الأداء',all:'الكل',
  searchPh:'بحث…',recentP:'شوهد مؤخراً: أسماء',recentS:'شوهد مؤخراً: مشاهد',quick:'استوديوهات سريعة',recentSearch:'عمليات البحث الأخيرة',
  clear:'مسح',noRes:'لا توجد نتائج.',selAll:'تحديد الكل',clearAll:'إلغاء الكل',vmg:'مجموعة Vixen',studioFind:'ابحث في الاستوديوهات',selected:'محدد',
- reset:'إعادة ضبط الفلاتر',hideUnk:'إخفاء المشاهد بدون استوديو',sort:'الترتيب (على النتائج المحمّلة)',rel:'الأكثر صلة',newest:'الأحدث',oldest:'الأقدم',az:'أ-ي / A-Z',
+ reset:'إعادة ضبط الفلاتر',hideUnk:'إخفاء المشاهد بدون استوديو',libOnly:'مكتبتي فقط',sort:'الترتيب (على النتائج المحمّلة)',rel:'الأكثر صلة',newest:'الأحدث',oldest:'الأقدم',az:'أ-ي / A-Z',
  year:'السنة',minRun:'أقل مدة (دقيقة)',more:'تحميل المزيد',retry:'إعادة المحاولة',lang:'اللغة',theme:'المظهر',defType:'نوع البحث الافتراضي',
  saveDef:'حفظ التحديد الحالي كافتراضي',layout:'العرض',grid:'شبكة',list:'قائمة',token:'مفتاح API',saveTok:'حفظ',clearHist:'مسح سجل البحث',
  clearCache:'مسح الكاش والبيانات المخزنة',debug:'سجل التصحيح',bio:'نبذة',aliases:'أسماء أخرى',details:'التفاصيل',source:'فتح الصفحة المصدر',min:'د',
@@ -206,7 +210,7 @@ ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الف
 en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',translating:'Translating description...',tr_quota:'Translation limit reached.',tr_timeout:'Translation timed out.',tr_net:'Could not reach the translation service.',tr_empty:'Translation failed.',tr_http:'Translation service unavailable.',searching:'Searching…',results:'results',tags:'Tags',director:'Director',cast:'Cast',trailer:'Trailer',filester:'▶ Watch on Filester',total:'scenes',workedWith:'Worked with',age:'Age',gallery:'Photos',years:'Years',home:'Home',search:'Search',studios:'Studios',favs:'Favorites',settings:'Settings',scenes:'Scenes',performers:'Performers',all:'All',
  searchPh:'Search…',recentP:'Recently viewed: performers',recentS:'Recently viewed: scenes',quick:'Quick studios',recentSearch:'Recent searches',
  clear:'Clear',noRes:'No results.',selAll:'Select all',clearAll:'Clear all',vmg:'Vixen Media Group',studioFind:'Search studios',selected:'selected',
- reset:'Reset filters',hideUnk:'Hide scenes with no studio',sort:'Sort (loaded results)',rel:'Relevance',newest:'Newest',oldest:'Oldest',az:'A-Z',
+ reset:'Reset filters',hideUnk:'Hide scenes with no studio',libOnly:'My library only',sort:'Sort (loaded results)',rel:'Relevance',newest:'Newest',oldest:'Oldest',az:'A-Z',
  year:'Year',minRun:'Min runtime (min)',more:'Load more',retry:'Retry',lang:'Language',theme:'Theme',defType:'Default search type',
  saveDef:'Save current selection as default',layout:'Layout',grid:'Grid',list:'List',token:'API token',saveTok:'Save',clearHist:'Clear search history',
  clearCache:'Clear cache and stored metadata',debug:'Debug log',bio:'Bio',aliases:'Alternate names',details:'Details',source:'Open source page',min:'min',
@@ -219,7 +223,7 @@ en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',tra
 };
 
 /* ================= STATE ================= */
-const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],defSel:null,hideUnknown:false,token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
+const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],defSel:null,hideUnknown:false,libOnly:false,token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
 if (S.defSel) S.sel = [...S.defSel];
@@ -402,15 +406,31 @@ async function fetchPerformers(q, page, signal) {
 }
 async function fetchFilmo(id, page, signal) {
   const keys = effSel(); let out = [], p = page, more = true, n = 0, total;
-  while (more && n < 4) {
+  while (more && n < (S.libOnly ? 11 : 4)) {
     let d;
     try { d = await api('/performers/' + encodeURIComponent(id) + '/scenes', {page:p, per_page:24}, {signal}); }
     catch (e) { if (e.code === 'http' && e.extra === 404) d = await api('/scenes', {performer_id:id, page:p, per_page:24}, {signal}); else throw e; }
     more = hasMore(d); total = d.meta && d.meta.total; p++; n++;
-    out.push(...(d.data || []).map(normScene).filter(s => studioOK(s, keys)));
-    if (out.length >= 12) break;
+    out.push(...(d.data || []).map(normScene).filter(s => studioOK(s, keys) && (!S.libOnly || FILESTER[s.id])));
+    if (out.length >= (S.libOnly ? 24 : 12)) break;
   }
   return {items:out, more, page:p - 1, total};
+}
+
+/* Library-only: keep scanning API pages until 24 matched scenes (max 11 pages
+   per batch) so newest unmapped scenes don't starve the feed. Feed dedupes and
+   page advances to the last scanned page, so infinite scroll continues cleanly. */
+async function fetchScenesLib(args) {
+  if (!S.libOnly) return fetchScenes(args);
+  let page = args.page, more = true, scanned = 0;
+  const seen = new Set(), items = [];
+  while (more && scanned < 11 && items.length < 24) {
+    const r = await fetchScenes({q:args.q, page, signal:args.signal, keys:args.keys});
+    scanned++; more = r.more; page = r.page + 1;
+    r.items.forEach(x => { if (FILESTER[x.id] && !seen.has(x.id)) { seen.add(x.id); items.push(x); } });
+  }
+  if (!args.q) items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return {items, more, page:page - 1};
 }
 
 /* ---------- Paginated feed with cancellation ---------- */
@@ -430,7 +450,7 @@ class Feed {
     finally { if (ctl === this.ctl) { this.busy = false; this.cb(); } }
   }
 }
-R.sf = new Feed((p, s) => fetchScenes({q:R.q, page:p, signal:s, keys:(effSel().length || R.q) ? effSel() : ['blacked','blackedraw']}), () => updateRes());
+R.sf = new Feed((p, s) => fetchScenesLib({q:R.q, page:p, signal:s, keys:(effSel().length || R.q) ? effSel() : ['blacked','blackedraw']}), () => updateRes());
 R.pf = new Feed((p, s) => fetchPerformers(R.q, p, s), () => updateRes());
 let W = null;
 const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && W) W.next(); }, {rootMargin:'400px'});
@@ -466,6 +486,7 @@ function feedHTML(f, name, items, fn, wrap, empty) {
 }
 function visible(items) {
   let a = items.slice();
+  if (S.libOnly) a = a.filter(s => FILESTER[s.id]);
   const y = parseInt(R.fy, 10), r = parseInt(R.fr, 10);
   if (y) a = a.filter(s => s.year === String(y));
   if (r) a = a.filter(s => s.mins >= r);
@@ -490,6 +511,7 @@ ${R.panel ? `<div class="pbody"><div class="row" style="margin:10px 0"><input id
 <div class="row"><button class="btn" data-act="selall">${t('selAll')}</button><button class="btn" data-act="selnone">${t('clearAll')}</button><button class="btn" data-act="vmg">${t('vmg')}</button><button class="btn" data-act="resetf">${t('reset')}</button></div>
 <div class="sl" id="sl">${listHTML()}</div>
 <label class="row" style="min-height:44px"><input type="checkbox" id="hu" ${S.hideUnknown ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--ac)"><span>${t('hideUnk')}</span></label>
+<label class="row" style="min-height:44px"><input type="checkbox" id="libonly" ${S.libOnly ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--ac)"><span>${t('libOnly')}</span></label>
 <p class="note">${t('pAll')}. ${t('studioNote')}</p>${R.siteErr ? `<div class="err">${esc(errMsg(R.siteErr))}<button class="btn" data-act="resolve">${t('retry')}</button></div>` : ''}</div>` : ''}</div>`;
 }
 function refreshStudioUI() {
@@ -501,6 +523,7 @@ function onFilter() {
   const v = cur().v;
   if (v === 'search') runSearch(true);
   if (v === 'perf') { PV.forEach(p => p.feed.reset()); const p = getPV(cur().a); p.feed.next(); updatePV(); }
+  if (v === 'studio') { ST.delete(cur().a); render(); }
   if (v === 'home') render();
 }
 
@@ -564,7 +587,7 @@ ${panelHTML()}
 <div class="set"><span>${t('minRun')}</span><input id="fr" class="inp" inputmode="numeric" maxlength="3" style="width:100px" value="${esc(R.fr)}"></div></div>` : ''}</div></div>`;
 }
 const TV = u => /\.(mp4|webm)(\?|$)/i.test(u || '');
-const filtersActive = () => S.type !== 'all' || R.sort !== 'rel' || S.sel.length > 0 || S.hideUnknown || !!R.fy || !!R.fr;
+const filtersActive = () => S.type !== 'all' || R.sort !== 'rel' || S.sel.length > 0 || S.hideUnknown || S.libOnly || !!R.fy || !!R.fr;
 const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddopt" data-g="${g}" data-k="${k}"><span>${l}</span><span class="ck">✓</span></button>`;
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
 function searchV() {
@@ -575,6 +598,7 @@ function searchV() {
 <button class="clr" data-act="clear" aria-label="clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 <div class="fwrap"><button class="fbtn ${filtersActive() ? 'f-on' : ''}" data-act="dd" aria-label="filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><i class="dot"></i></button><div id="dd" class="dd">${ddHTML()}</div></div>
 <button class="go" data-act="submit"><span>${t('submit')}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+<div class="librow"><button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button></div>
 <div id="st" class="stl"></div><div id="fpan">${R.fo ? filtHTML() : ''}</div><div id="res"></div>`;
 }
 function stLine(act) {
@@ -582,7 +606,7 @@ function stLine(act) {
   const busy = R.sf.busy || R.pf.busy, er = R.sf.err || R.pf.err;
   const n = (S.type !== 'performers' ? R.sf.items.length : 0) + (S.type !== 'scenes' && R.q ? R.pf.items.length : 0);
   const on = act && (busy || er || n);
-  if (on) el.textContent = busy ? t('searching') : er ? errMsg(er) : n + ' ' + t('results');
+  if (on) el.textContent = busy ? t('searching') : er ? errMsg(er) : n + ' ' + t('results') + (S.libOnly ? ' · ' + t('libOnly') : '');
   el.className = 'stl' + (on ? ' on' : '') + (er && act ? ' er' : '');
 }
 function histHTML() {
@@ -643,7 +667,7 @@ function updatePV() {
   items.forEach(s => { if (s.studio && s.studio.name) cnt[s.studio.name] = (cnt[s.studio.name] || 0) + 1; });
   const studs = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 12);
   const bd = d.extras && d.extras.birthday; const age = bd && !isNaN(Date.parse(bd)) ? Math.floor((Date.now() - Date.parse(bd)) / 31557600000) : '';
-  const total = p.feed.total != null && !effSel().length ? `<span class="stat">${p.feed.total} ${t('total')}</span>` : '';
+  const total = p.feed.total != null && !effSel().length && !S.libOnly ? `<span class="stat">${p.feed.total} ${t('total')}</span>` : '';
   const yr = yrs.length ? `<span class="stat">${Math.min(...yrs)}–${Math.max(...yrs)}</span>` : '';
   h.innerHTML = `<div class="phero">${im(d.img)}<h2>${esc(d.name)}</h2>
 ${d.aliases && d.aliases.length ? `<div class="dim2">${esc(d.aliases.slice(0, 8).join(SEP()))}</div>` : ''}
@@ -734,7 +758,7 @@ ${CATALOG.map(c => {
   }).join('')}`;
 }
 function studioV(key) {
-  if (!ST.has(key)) { const f = new Feed((p, s) => fetchScenes({q:'', page:p, signal:s, keys:[key]}), () => updateST()); ST.set(key, f); f.next(); }
+  if (!ST.has(key)) { const f = new Feed((p, s) => fetchScenesLib({q:'', page:p, signal:s, keys:[key]}), () => updateST()); ST.set(key, f); f.next(); }
   return '<div id="stf"></div>';
 }
 function updateST() { const c = cur(); if (c.v !== 'studio') return; const f = ST.get(c.a), el = $('#stf'); if (el) { el.innerHTML = feedHTML(f, 'stf', f.items, sceneCard); watch(); } }
@@ -773,6 +797,7 @@ document.addEventListener('click', e => {
     case 'trretry': { const sc = SC.get(cur().a); if (sc) { delete TRE[sc.id]; descUpdate(); } break; }
     case 'back': if (stack.length > 1) history.back(); else root('search'); break;
     case 'go': go(el.dataset.v); break;
+    case 'libonly': S.libOnly = !S.libOnly; save(); document.querySelectorAll('.libchip').forEach(x => { x.classList.toggle('on', S.libOnly); x.setAttribute('aria-pressed', String(!!S.libOnly)); x.textContent = (S.libOnly ? '✓ ' : '') + t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = S.libOnly; } onFilter(); break;
     case 'filters': R.dd = false; if ($('#dd')) $('#dd').classList.remove('open'); R.fo = !R.fo; $('#fpan').innerHTML = R.fo ? filtHTML() : ''; break;
     case 'filester': break; /* plain anchor: opens Filester in a new tab, no card navigation */
     case 'scene': { const s = SC.get(id); if (s) { pushRecent('S', s); addHist(R.q); go('scene', id); } break; }
@@ -784,7 +809,7 @@ document.addEventListener('click', e => {
     case 'selall': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
     case 'vmg': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
     case 'selnone': S.sel = []; save(); refreshStudioUI(); onFilter(); break;
-    case 'resetf': S.sel = []; S.hideUnknown = false; R.fy = ''; R.fr = ''; R.sort = 'rel'; save(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
+    case 'resetf': S.sel = []; S.hideUnknown = false; S.libOnly = false; document.querySelectorAll('.libchip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.textContent = t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = false; } R.fy = ''; R.fr = ''; R.sort = 'rel'; save(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
     case 'quick': S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); root('search'); R.q = R.q; runSearch(true); break;
     case 'hq': R.q = el.dataset.q; if (cur().v !== 'search') root('search'); else render(); $('#q').value = R.q; runSearch(true); break;
     case 'clearhist': S.hist = []; save(); render(); break;
@@ -807,6 +832,7 @@ document.addEventListener('change', e => {
   const el = e.target, id = el.id;
   if (el.classList.contains('cbst')) { const k = el.dataset.k; S.sel = el.checked ? [...new Set([...S.sel, k])] : S.sel.filter(x => x !== k); save(); document.querySelectorAll('.scount').forEach(x => x.textContent = S.sel.length); onFilter(); }
   else if (id === 'hu') { S.hideUnknown = el.checked; save(); onFilter(); }
+  else if (id === 'libonly') { S.libOnly = el.checked; save(); document.querySelectorAll('.libchip').forEach(x => { x.classList.toggle('on', S.libOnly); x.setAttribute('aria-pressed', String(!!S.libOnly)); x.textContent = (S.libOnly ? '✓ ' : '') + t('libOnly'); }); onFilter(); }
   else if (id === 'sort') { R.sort = el.value; updateRes(); }
   else if (id === 'fy') { R.fy = el.value.trim(); updateRes(); }
   else if (id === 'fr') { R.fr = el.value.trim(); updateRes(); }
@@ -821,7 +847,7 @@ document.addEventListener('pointermove', e => { const b = e.target.closest && e.
 
 /* ================= AMBIENT HERO ================= */
 const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/heads/main/pomfblackedfull.txt';
-const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, failT:null, nextReady:null, nextPromise:null, playing:false };
+const HERO = { list:null, listP:null, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, failT:null, nextReady:null, nextPromise:null, playing:false, everPlayed:false };
 const heroEl = () => document.getElementById('hero');
 const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Hero is in-flow at top of home/search view, shown ONLY when no studio is selected
@@ -847,19 +873,21 @@ function heroStop() {
   HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
   HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
 }
-async function heroList() {
-  if (HERO.list) return HERO.list;
-  try { const c = sessionStorage.getItem('hero-list-v1'); if (c) { HERO.list = JSON.parse(c); if (HERO.list.length) return HERO.list; } } catch (e) {}
-  if (HERO.fetching) return null;
-  HERO.fetching = true;
-  try {
-    const r = await fetch(HERO_URL); if (!r.ok) throw 0;
-    const txt = await r.text();
-    HERO.list = [...new Set(txt.match(/https?:\/\/\S+?\.mp4/gi) || [])];
-    try { sessionStorage.setItem('hero-list-v1', JSON.stringify(HERO.list)); } catch (e) {}
-  } catch (e) { HERO.list = []; }
-  HERO.fetching = false;
-  return HERO.list;
+function heroList() {
+  if (HERO.list && HERO.list.length) return Promise.resolve(HERO.list);
+  if (HERO.listP) return HERO.listP;
+  try { const c = sessionStorage.getItem('hero-list-v1'); if (c) { HERO.list = JSON.parse(c); if (HERO.list.length) return Promise.resolve(HERO.list); } } catch (e) {}
+  HERO.listP = (async () => {
+    try {
+      const r = await fetch(HERO_URL); if (!r.ok) throw 0;
+      const txt = await r.text();
+      HERO.list = [...new Set(txt.match(/https?:\/\/\S+?\.mp4/gi) || [])];
+      try { sessionStorage.setItem('hero-list-v1', JSON.stringify(HERO.list)); } catch (e) {}
+    } catch (e) { HERO.list = []; }
+    HERO.listP = null;
+    return HERO.list;
+  })();
+  return HERO.listP;
 }
 function heroPick() {
   const L = HERO.list; if (!L || !L.length) return '';
@@ -867,11 +895,12 @@ function heroPick() {
   if (L.length > 1) while (u === HERO.last) u = L[Math.floor(Math.random() * L.length)];
   HERO.last = u; return u;
 }
-function heroPrepare(v, url) {
+function heroPrepare(v, url, timeout) {
   return new Promise(resolve => {
     let done = false;
-    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = v.onwaiting = v.onended = null; resolve(ok); };
-    const to = setTimeout(() => finish(false), 20000);
+    const tk = v._hp = (v._hp || 0) + 1; /* a newer prepare on this element supersedes this one */
+    const finish = ok => { if (done) return; done = true; clearTimeout(to); if (v._hp !== tk) { resolve(false); return; } v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = v.onwaiting = v.onended = null; resolve(ok); };
+    const to = setTimeout(() => finish(false), timeout || 20000);
     v.onerror = () => finish(false);
     v.onloadedmetadata = () => {
       const d = v.duration;
@@ -883,11 +912,33 @@ function heroPrepare(v, url) {
     v.src = url; v.load();
   });
 }
+/* First frame fast: race 2 random clips in parallel (6s cap each), first to
+   canplay wins; the loser keeps loading as the next preload. Both fail -> retry. */
+function heroRace(gen) {
+  const ps = [0, 1].map(i => heroPrepare(HERO.vids[i], heroPick(), 6000).then(ok => ({idx:i, ok})));
+  return new Promise(resolve => {
+    let settled = 0, done = false;
+    ps.forEach(p => p.then(r => {
+      settled++;
+      if (done) return;
+      if (r.ok) {
+        done = true;
+        HERO.nextPromise = ps[1 - r.idx].then(o => { if (o.ok && gen === HERO.gen) HERO.nextReady = o; return o; });
+        resolve(r);
+      } else if (settled === 2) { done = true; resolve(null); }
+    }));
+  });
+}
 async function heroSegment(gen, first) {
   if (gen !== HERO.gen) return;
   let ready = first ? null : HERO.nextReady;
   if (!ready && !first && HERO.nextPromise) ready = await Promise.race([HERO.nextPromise, new Promise(r => setTimeout(() => r(null), 6000))]);
   HERO.nextReady = null; HERO.nextPromise = null;
+  if (first && !HERO.everPlayed) {
+    ready = await heroRace(gen);
+    if (gen !== HERO.gen) return;
+    if (!ready || !ready.ok) { HERO.segT = setTimeout(() => heroSegment(gen, true), 500); return; }
+  }
   for (let tries = 0; tries < 6 && gen === HERO.gen; tries++) {
     if (!ready) {
       const idx = HERO.cur === 0 ? 1 : 0;
@@ -906,11 +957,11 @@ async function heroSegment(gen, first) {
   if (gen !== HERO.gen) return;
   const v = HERO.vids[ready.idx], other = HERO.vids[1 - ready.idx];
   try { await v.play(); } catch (e) {
-    if (gen === HERO.gen) HERO.segT = setTimeout(() => heroSegment(gen, true), 3000); /* keep retrying */
+    if (gen === HERO.gen) HERO.segT = setTimeout(() => heroSegment(gen, true), HERO.everPlayed ? 3000 : 500); /* keep retrying */
     return;
   }
   if (gen !== HERO.gen) { v.pause(); return; }
-  HERO.cur = ready.idx;
+  HERO.cur = ready.idx; HERO.everPlayed = true;
   v.classList.add('on'); other.classList.remove('on');
   v.onwaiting = () => { /* long stall -> try a fresh clip */
     clearTimeout(HERO.failT);
@@ -932,7 +983,7 @@ async function heroSegment(gen, first) {
   setTimeout(() => { if (HERO.cur !== 1 - ready.idx) other.pause(); }, 900);
   /* preload next clip during this segment, swap after 15s */
   HERO.prepT = setTimeout(() => {
-    if (gen !== HERO.gen) return;
+    if (gen !== HERO.gen || HERO.nextReady || HERO.nextPromise) return;
     const idx = 1 - HERO.cur;
     HERO.nextPromise = heroPrepare(HERO.vids[idx], heroPick()).then(ok => {
       const r = { idx, ok };
@@ -961,6 +1012,7 @@ addEventListener('scroll', () => heroSync(), { passive:true });
 document.addEventListener('visibilitychange', () => heroSync());
 
 /* ================= START ================= */
+if (heroAllowed()) heroList(); /* fetch clip list now, parallel with render + API */
 render();
 runSearch(true);
 resolveStudios(false);
