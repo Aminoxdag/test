@@ -152,16 +152,18 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .dtx{white-space:pre-line;color:#c0c2c9;margin:0 0 6px;line-height:1.85}
 
 /* ===== ambient hero banner (in-flow, always first on home) ===== */
-#hero{position:relative;height:100svh;min-height:540px;margin:calc(-10px - env(safe-area-inset-top)) -18px 0;overflow:hidden;pointer-events:none;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
+#hero{position:relative;height:100svh;min-height:540px;margin:calc(-10px - env(safe-area-inset-top)) -18px 0;overflow:hidden;pointer-events:none;background:var(--bg)}
 main.nohero #hero{display:none}
-#hero .hpost{position:absolute;inset:0}
+/* Poster layer is fallback ONLY: fully hidden once video is playing, so no
+   double image; solid --bg behind videos keeps crossfades clean. */
+#hero .hpost{position:absolute;inset:0;opacity:1;visibility:visible;transition:opacity .8s ease,visibility 0s}
+#hero.vid-on .hpost{opacity:0;visibility:hidden;transition:opacity .8s ease,visibility 0s linear .8s}
 #hero .hpost img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease;filter:blur(1.5px) saturate(.75) brightness(.85)}
 #hero .hpost img.on{opacity:.45;animation:kb 7.5s ease-out forwards}
 #hero .hpost img.on.alt{animation-name:kb2}
-#hero.vid-on .hpost img.on{opacity:.16}
 @keyframes kb{from{transform:scale(1.08) translateY(0)}to{transform:scale(1.18) translateY(-2.5%)}}
 @keyframes kb2{from{transform:scale(1.18) translateY(-2%)}to{transform:scale(1.09) translateY(1%)}}
-#hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
+#hero video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
 #hero video.on{opacity:.38}
 #hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.55),rgba(5,5,7,.05) 34%,rgba(5,5,7,.38) 62%,var(--bg) 99%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.55))}
 #hero .htitle{position:absolute;left:0;right:0;bottom:196px;text-align:center;font:400 34px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.82);text-shadow:0 2px 24px rgba(0,0,0,.8)}
@@ -827,7 +829,7 @@ document.addEventListener('pointermove', e => { const b = e.target.closest && e.
 
 /* ================= AMBIENT HERO ================= */
 const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/heads/main/pomfblackedfull.txt';
-const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, nextReady:null, nextPromise:null, playing:false, posters:[], pIdx:-1, pFlip:0, pT:null, pFetching:false };
+const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, failT:null, nextReady:null, nextPromise:null, playing:false, vidLive:false, posters:[], pIdx:-1, pFlip:0, pT:null, pFetching:false };
 const heroEl = () => document.getElementById('hero');
 const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Hero is in-flow at top of home/search view, shown ONLY when no studio is selected
@@ -846,14 +848,22 @@ function heroSync() {
     const m = el.querySelector('.hpost'); if (m) m.style.transform = 'translateY(' + Math.round(scrollY * 0.32) + 'px)';
     HERO.vids.forEach(v => { if (v.parentNode === el) v.style.transform = 'scale(1.05) translateY(' + Math.round(scrollY * 0.3) + 'px)'; });
   }
-  if (heroVisible() && !document.hidden) { heroPosterStart(); if (heroAllowed()) heroStart(); }
+  if (heroVisible() && !document.hidden) { if (!HERO.vidLive) heroPosterStart(); if (heroAllowed()) heroStart(); }
   else heroStop();
 }
 function heroStop() {
-  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearInterval(HERO.pT); HERO.pT = null;
-  HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
+  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearTimeout(HERO.failT); clearInterval(HERO.pT); HERO.pT = null;
+  HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false; HERO.vidLive = false;
   HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
   const el = heroEl(); if (el) el.classList.remove('vid-on');
+}
+/* Video/poster exclusivity: posters show only until video actually plays,
+   and return only if video fails/stalls. Never both at once. */
+function heroVidLive(on) {
+  HERO.vidLive = on;
+  const el = heroEl(); if (el) el.classList.toggle('vid-on', on);
+  if (on) { clearTimeout(HERO.failT); clearInterval(HERO.pT); HERO.pT = null; }
+  else if (heroVisible() && !document.hidden) heroPosterStart();
 }
 /* ---- poster fallback layer: faded Ken Burns stills, alive even if pomf video never loads ---- */
 function heroPosters(items) {
@@ -880,12 +890,12 @@ function heroPosterShow() {
   hide.classList.remove('on');
 }
 function heroPosterStart() {
-  if (HERO.pT || !heroVisible() || document.hidden) return;
+  if (HERO.pT || HERO.vidLive || !heroVisible() || document.hidden) return;
   if (!HERO.posters.length) { heroPosterFetch(); return; }
   const el = heroEl();
   if (el && !el.querySelector('.hpost img.on')) heroPosterShow();
   if (!heroAllowed()) return; /* static poster for save-data / reduced motion */
-  HERO.pT = setInterval(() => { if (heroVisible() && !document.hidden) heroPosterShow(); }, 6000);
+  HERO.pT = setInterval(() => { if (!HERO.vidLive && heroVisible() && !document.hidden) heroPosterShow(); }, 6000);
 }
 async function heroList() {
   if (HERO.list) return HERO.list;
@@ -910,7 +920,7 @@ function heroPick() {
 function heroPrepare(v, url) {
   return new Promise(resolve => {
     let done = false;
-    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = null; resolve(ok); };
+    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = v.onplaying = v.onwaiting = v.onended = null; resolve(ok); };
     const to = setTimeout(() => finish(false), 20000);
     v.onerror = () => finish(false);
     v.onloadedmetadata = () => {
@@ -937,14 +947,42 @@ async function heroSegment(gen, first) {
     if (ready.ok) break;
     ready = null;
   }
-  if (!ready || !ready.ok) { if (gen === HERO.gen) HERO.segT = setTimeout(() => heroSegment(gen, true), 3000); return; }
+  if (!ready || !ready.ok) {
+    if (gen === HERO.gen) {
+      const curV = HERO.vids[HERO.cur];
+      if (!curV || curV.paused || curV.ended) heroVidLive(false); /* posters return */
+      HERO.segT = setTimeout(() => heroSegment(gen, true), 3000);
+    }
+    return;
+  }
   if (gen !== HERO.gen) return;
   const v = HERO.vids[ready.idx], other = HERO.vids[1 - ready.idx];
-  try { await v.play(); } catch (e) { if (gen === HERO.gen) { HERO.playing = false; } return; }
+  v.onplaying = () => { if (gen === HERO.gen) heroVidLive(true); };
+  try { await v.play(); } catch (e) {
+    if (gen === HERO.gen) { const curV = HERO.vids[HERO.cur]; if (!curV || curV.paused || curV.ended) heroVidLive(false); HERO.playing = false; }
+    return;
+  }
   if (gen !== HERO.gen) { v.pause(); return; }
   HERO.cur = ready.idx;
   v.classList.add('on'); other.classList.remove('on');
-  const hel = heroEl(); if (hel) hel.classList.add('vid-on');
+  heroVidLive(true); /* posters fade fully out; only video over solid bg */
+  v.onwaiting = () => { /* long stall -> posters return, try a fresh clip */
+    clearTimeout(HERO.failT);
+    HERO.failT = setTimeout(() => {
+      if (gen === HERO.gen && HERO.cur === ready.idx && (v.paused || v.readyState < 3)) {
+        v.classList.remove('on'); heroVidLive(false);
+        clearTimeout(HERO.segT); clearTimeout(HERO.prepT);
+        HERO.segT = setTimeout(() => heroSegment(gen, true), 500);
+      }
+    }, 10000);
+  };
+  v.onended = v.onerror = () => {
+    if (gen === HERO.gen && HERO.cur === ready.idx) {
+      v.classList.remove('on'); heroVidLive(false);
+      clearTimeout(HERO.segT); clearTimeout(HERO.prepT);
+      HERO.segT = setTimeout(() => heroSegment(gen, true), 500);
+    }
+  };
   setTimeout(() => { if (HERO.cur !== 1 - ready.idx) other.pause(); }, 900);
   /* preload next clip during this segment, swap after 15s */
   HERO.prepT = setTimeout(() => {
@@ -970,7 +1008,9 @@ async function heroStart() {
   const gen = ++HERO.gen;
   const list = await heroList();
   if (gen !== HERO.gen) return;
-  if (!list || !list.length) { HERO.playing = false; return; }
+  if (!list || !list.length) { HERO.playing = false; heroVidLive(false); return; }
+  clearTimeout(HERO.failT);
+  HERO.failT = setTimeout(() => { if (gen === HERO.gen && !HERO.vidLive) heroVidLive(false); }, 10000);
   heroSegment(gen, true);
 }
 addEventListener('scroll', () => heroSync(), { passive:true });
