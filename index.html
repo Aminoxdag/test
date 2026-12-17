@@ -228,8 +228,8 @@ ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الف
  clearCache:'مسح الكاش والبيانات المخزنة',debug:'سجل التصحيح',bio:'نبذة',aliases:'أسماء أخرى',details:'التفاصيل',source:'فتح الصفحة المصدر',min:'د',
  notFound:'غير موجود في ThePornDB',resolving:'جاري جلب سجلات الاستوديوهات…',refresh:'تحديث السجلات',studioNote:'الفلتر يُطبَّق على المشاهد فقط (يتم عبر site_id في الخادم ثم يُتحقق منه محلياً).',
  filmo:'الأعمال',noFav:'لا يوجد شيء محفوظ.',oled:'أسود دخاني',dim:'رصاصي',advanced:'فلاتر وترتيب',showAll:'عرض كل الأسماء',
- e_auth:'المفتاح غير صالح أو منتهي (401/403). حدّثه من الإعدادات.',e_rate:'تم تجاوز حد الطلبات. انتظر قليلاً ثم أعد المحاولة.',e_timeout:'انتهت مهلة الطلب.',
- e_network:'تعذر الاتصال. تحقق من الإنترنت، أو قد يمنع الخادم الطلب من هذا المصدر (CORS).',e_http:'خطأ من الخادم:',e_notoken:'لا يوجد مفتاح API.',
+ e_auth:'المفتاح غير صالح أو منتهي (401/403). حدّثه من الإعدادات.',e_rate:'تم تجاوز حد الطلبات. انتظر قليلاً ثم أعد المحاولة.',e_timeout:'خادم الأفلام بطيء حاليًا. أعد المحاولة بعد قليل.',
+ e_network:'تعذر الاتصال بخادم الأفلام حاليًا. تحقق من الإنترنت ثم أعد المحاولة.',e_http:'خطأ من الخادم:',e_notoken:'لا يوجد مفتاح API.',
  emptyHist:'اكتب للبحث. سيظهر سجل بحثك هنا.',hist:'سجل البحث',unresolved:'الاستوديو غير محلول',tapStudio:'عرض مشاهد الاستوديو',children:'علامات فرعية',
  pAll:'تحقق: لا يوجد استوديو محدد = كل الاستوديوهات',date:'التاريخ',studio:'الاستوديو',idl:'المعرّف',cachedAt:'آخر تحديث'},
 en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',translating:'Translating description...',tr_quota:'Translation limit reached.',tr_timeout:'Translation timed out.',tr_net:'Could not reach the translation service.',tr_empty:'Translation failed.',tr_http:'Translation service unavailable.',searching:'Searching…',results:'results',tags:'Tags',director:'Director',cast:'Cast',trailer:'Trailer',filester:'▶ Watch on Filester',total:'scenes',workedWith:'Worked with',age:'Age',gallery:'Photos',years:'Years',home:'Home',search:'Search',studios:'Studios',favs:'Favorites',settings:'Settings',scenes:'Scenes',performers:'Performers',all:'All',
@@ -242,7 +242,7 @@ en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',tra
  notFound:'Not found on ThePornDB',resolving:'Fetching studio records…',refresh:'Refresh records',studioNote:'Studio filtering applies to scenes only (server-side via site_id, then verified locally).',
  filmo:'Filmography',noFav:'Nothing saved yet.',oled:'Smoky black',dim:'Graphite',advanced:'Filters & sort',showAll:'Show all performers',
  e_auth:'Token rejected or expired (401/403). Update it in Settings.',e_rate:'Rate limit reached. Wait a moment, then retry.',e_timeout:'The request timed out.',
- e_network:'Could not connect. Check your network, or the API may block requests from this origin (CORS).',e_http:'Server error:',e_notoken:'No API token set.',
+ e_network:'Could not reach the film server right now. Check your connection, then retry.',e_http:'Server error:',e_notoken:'No API token set.',
  emptyHist:'Type to search. Your search history appears here.',hist:'Search history',unresolved:'Studio not resolved',tapStudio:'Browse studio scenes',children:'Child brands',
  pAll:'No studio selected = all studios',date:'Date',studio:'Studio',idl:'ID',cachedAt:'Updated'}
 };
@@ -286,40 +286,111 @@ const E = (code, extra) => { const e = new Error(code); e.code = code; e.extra =
 const cache = new Map();
 const dbg = m => { R.log.unshift(new Date().toLocaleTimeString() + ' ' + m); R.log.length = Math.min(R.log.length, 40); console.debug('[vmf]', m); };
 
+/* Persistent stale cache: last successful response per URL survives reloads,
+   so a CORS/rate-limit outage shows slightly old films instead of an error. */
+const PCACHE_LS = 'vmf-api-cache-v1';
+let pcache = null;
+function pcacheLoad() {
+  if (pcache) return pcache;
+  pcache = {};
+  try { const o = JSON.parse(localStorage.getItem(PCACHE_LS) || '{}'); if (o && typeof o === 'object') pcache = o; } catch (e) {}
+  return pcache;
+}
+function pcacheGet(url) { const c = pcacheLoad()[url]; return c && c.d ? c : null; }
+function pcacheSet(url, d) {
+  const pc = pcacheLoad(); pc[url] = {t:Date.now(), d};
+  let keys = Object.keys(pc).sort((a, b) => pc[a].t - pc[b].t);
+  while (keys.length > 40) { delete pc[keys[0]]; keys = keys.slice(1); }
+  for (let i = 0; i < 3; i++) {
+    try {
+      const raw = JSON.stringify(pc);
+      if (raw.length > 2500000 && keys.length > 4) { keys.slice(0, Math.ceil(keys.length / 2)).forEach(k => delete pc[k]); keys = Object.keys(pc); continue; }
+      localStorage.setItem(PCACHE_LS, raw); return;
+    } catch (e) { /* quota: drop oldest half and retry */
+      keys = Object.keys(pc).sort((a, b) => pc[a].t - pc[b].t);
+      if (keys.length <= 2) return;
+      keys.slice(0, Math.ceil(keys.length / 2)).forEach(k => delete pc[k]);
+    }
+  }
+}
+function pcacheClear() { pcache = {}; try { localStorage.removeItem(PCACHE_LS); } catch (e) {} }
+
+/* Cap concurrent API requests at 2: studio resolution and multi-site scene
+   fetches used to burst 9+ parallel requests, tripping rate limits/CORS. */
+let apiInFlight = 0; const apiQueue = [];
+function apiAcquire(signal) {
+  return new Promise((resolve, reject) => {
+    const grant = () => { apiInFlight++; resolve(); };
+    if (apiInFlight < 2) { grant(); return; }
+    const item = {grant};
+    apiQueue.push(item);
+    if (signal) signal.addEventListener('abort', () => {
+      const i = apiQueue.indexOf(item);
+      if (i >= 0) { apiQueue.splice(i, 1); reject(E('abort')); }
+    }, {once:true});
+  });
+}
+function apiRelease() {
+  apiInFlight = Math.max(0, apiInFlight - 1);
+  while (apiInFlight < 2 && apiQueue.length) apiQueue.shift().grant();
+}
+const sleepAbort = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal && signal.aborted) { reject(E('abort')); return; }
+  const to = setTimeout(resolve, ms);
+  if (signal) signal.addEventListener('abort', () => { clearTimeout(to); reject(E('abort')); }, {once:true});
+});
+
 async function api(path, params = {}, o = {}) {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== '' && v != null) qs.set(k, v);
   const url = BASE + path + (qs.toString() ? '?' + qs : '');
   const ttl = o.ttl == null ? 300000 : o.ttl;
-  const c = cache.get(url);
-  if (ttl && c && Date.now() - c.t < ttl) return c.d;
+  const c = cache.get(url) || pcacheGet(url);
+  if (ttl && c && Date.now() - c.t < ttl) { cache.set(url, c); return c.d; }
   if (!tok()) throw E('notoken');
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const backoff = [800, 2000, 4000];
+  let lastErr = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (o.signal && o.signal.aborted) throw E('abort');
+    await apiAcquire(o.signal);
     const ctl = new AbortController();
     const to = setTimeout(() => ctl.abort('timeout'), 15000);
-    if (o.signal) { if (o.signal.aborted) throw E('abort'); o.signal.addEventListener('abort', () => ctl.abort('user'), {once:true}); }
+    if (o.signal) o.signal.addEventListener('abort', () => ctl.abort('user'), {once:true});
     const t0 = performance.now();
+    let retryAfter = null;
     try {
       const r = await fetch(url, {headers:{Authorization:'Bearer ' + tok(), Accept:'application/json'}, signal:ctl.signal});
       dbg(r.status + ' ' + Math.round(performance.now() - t0) + 'ms ' + url.replace(BASE, ''));
       if (r.status === 401 || r.status === 403) throw E('auth');
       if (r.status === 429) {
-        const ra = Math.min(parseInt(r.headers.get('Retry-After') || '2', 10) || 2, 6);
-        if (attempt === 0) { await new Promise(res => setTimeout(res, ra * 1000)); continue; }
+        const ra = parseInt(r.headers.get('Retry-After') || '', 10);
+        if (ra > 0) retryAfter = Math.min(ra, 10) * 1000;
         throw E('rate');
       }
       if (!r.ok) throw E('http', r.status);
       const d = await r.json();
       cache.set(url, {t:Date.now(), d});
       if (cache.size > 200) cache.delete(cache.keys().next().value);
+      pcacheSet(url, d);
       return d;
     } catch (e) {
-      if (e.code) throw e;
-      if (e.name === 'AbortError') throw E(ctl.signal.reason === 'timeout' ? 'timeout' : 'abort');
-      dbg('ERR ' + e.message + ' ' + url.replace(BASE, ''));
-      throw E('network');
-    } finally { clearTimeout(to); }
+      if (e.name === 'AbortError') lastErr = E(ctl.signal.reason === 'timeout' ? 'timeout' : 'abort');
+      else if (e.code) lastErr = e;
+      else { dbg('ERR ' + e.message + ' ' + url.replace(BASE, '')); lastErr = E('network'); }
+    } finally { clearTimeout(to); apiRelease(); }
+    const retryable = lastErr.code === 'network' || lastErr.code === 'timeout' || lastErr.code === 'rate' ||
+      (lastErr.code === 'http' && lastErr.extra >= 500);
+    if (!retryable || attempt === 3) break;
+    const wait = retryAfter != null ? retryAfter : backoff[attempt] + Math.random() * 400;
+    dbg('retry ' + (attempt + 1) + ' in ' + Math.round(wait) + 'ms ' + url.replace(BASE, ''));
+    await sleepAbort(wait, o.signal);
   }
+  /* Outage: serve the last successful response (any age) instead of an error. */
+  if (lastErr && lastErr.code !== 'auth' && lastErr.code !== 'abort' && lastErr.code !== 'notoken') {
+    const stale = cache.get(url) || pcacheGet(url);
+    if (stale) { dbg('stale cache ' + url.replace(BASE, '')); return stale.d; }
+  }
+  throw lastErr || E('network');
 }
 const errMsg = e => e.code === 'http' ? t('e_http') + ' ' + e.extra : t('e_' + e.code) || e.message;
 const hasMore = d => (d.meta && d.meta.last_page != null) ? d.meta.current_page < d.meta.last_page : !!(d.links && d.links.next);
@@ -630,8 +701,8 @@ function stLine(act) {
   const el = $('#st'); if (!el) return;
   const busy = R.sf.busy || R.pf.busy, er = R.sf.err || R.pf.err;
   const n = (S.type !== 'performers' ? R.sf.items.length : 0) + (S.type !== 'scenes' && R.q ? R.pf.items.length : 0);
-  const on = act && (busy || er || n);
-  if (on) el.textContent = busy ? t('searching') : er ? errMsg(er) : n + ' ' + t('results') + (S.libOnly ? ' · ' + t('libOnly') : '');
+  const on = act && (busy || n);
+  if (on) el.textContent = busy ? t('searching') : n + ' ' + t('results') + (S.libOnly ? ' · ' + t('libOnly') : '');
   el.className = 'stl' + (on ? ' on' : '') + (er && act ? ' er' : '');
 }
 function histHTML() {
@@ -845,8 +916,8 @@ document.addEventListener('click', e => {
       if (feed) { feed.err = null; feed.next(); } else if (f === 'pvd') { PV.delete(cur().a); render(); } break; }
     case 'resolve': resolveStudios(true); break;
     case 'savedef': S.defSel = [...S.sel]; save(); el.textContent = '✓'; break;
-    case 'savetok': { const v = $('#tok').value.trim(); if (v) { S.token = v; cache.clear(); save(); $('#tok').value = ''; $('#tok').placeholder = '✓'; } break; }
-    case 'clearcache': cache.clear(); S.sites = null; S.sitesAt = 0; S.recP = []; S.recS = []; PV.clear(); ST.clear(); save(); el.textContent = '✓'; resolveStudios(true); break;
+    case 'savetok': { const v = $('#tok').value.trim(); if (v) { S.token = v; cache.clear(); pcacheClear(); save(); $('#tok').value = ''; $('#tok').placeholder = '✓'; } break; }
+    case 'clearcache': cache.clear(); pcacheClear(); S.sites = null; S.sitesAt = 0; S.recP = []; S.recS = []; PV.clear(); ST.clear(); save(); el.textContent = '✓'; resolveStudios(true); break;
   }
 });
 let deb;
