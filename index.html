@@ -370,6 +370,9 @@ async function resolveStudios(force) {
   R.resolving = false; refreshStudioUI();
 }
 const effSel = () => S.sel.filter(k => S.sites && S.sites[k] && S.sites[k].ids.length);
+/* Hero rule: shown only with no query AND no studio selected. Live input value wins
+   over R.q so typing/clearing toggles the hero immediately, before the debounce. */
+function heroOn() { const q = document.getElementById('q'); const qv = q ? q.value.trim() : R.q; return !qv && effSel().length === 0; }
 function idsFor(keys, withKids = true) {
   const a = [];
   keys.forEach(k => { const s = S.sites && S.sites[k]; if (s) { a.push(...s.ids); if (withKids) a.push(...s.kids); } });
@@ -535,7 +538,7 @@ function render() {
   else if (c.v === 'scene') { body = sceneV(SC.get(c.a)); loadFull(c.a); }
   else if (c.v === 'perf') { title = (PF.get(c.a) || {}).name || ''; body = perfV(c.a); }
   else if (c.v === 'studio') { title = (CATALOG.find(x => x.key === c.a) || {}).name || ''; body = studioV(c.a); }
-  const idle = c.v === 'search' && !!R.q;
+  const idle = c.v === 'search' && !heroOn();
   const fv = (c.v === 'scene' || c.v === 'perf') ? `<button class="fav ${(c.v === 'scene' ? S.favS : S.favP)[c.a] ? 'on' : ''}" data-act="fav" aria-label="fav">${HEART}</button>` : '';
   const hdr = (sub || c.v !== 'search') ? `<header>${sub ? `<button class="back" data-act="back" aria-label="back">${S.lang === 'ar' ? '→' : '←'}</button>` : ''}<h1>${esc(title)}</h1><div class="hi">${fv}</div></header>` : '';
   $('#app').innerHTML = `${hdr}<main id="main" class="${idle ? 'nohero' : ''}">${body}</main>${sub ? '' : navHTML(c)}`;
@@ -603,7 +606,7 @@ function runSearch(fromState) {
 function updateRes() {
   const dd = $('#dd'); if (dd) dd.innerHTML = ddHTML(); const fb = $('.fbtn'); if (fb) fb.classList.toggle('f-on', filtersActive());
   const el = $('#res'); if (!el) return;
-  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) mn.classList.toggle('nohero', !!R.q); heroSync(); heroPosters(R.sf.items);
+  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync(); heroPosters(R.sf.items);
   stLine(true);
   if (!act) { el.innerHTML = histHTML() + `<h2>${t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
   let h = ''; W = null;
@@ -802,7 +805,7 @@ document.addEventListener('click', e => {
 let deb;
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'q') { const v = e.target.value.trim(); const mn = $('#main'); const was = mn.classList.contains('nohero'); $('#top').classList.toggle('act', !!(v || effSel().length)); mn.classList.toggle('nohero', !!v); $('#top').classList.toggle('has', !!e.target.value); if (!!v !== was) scrollTo(0, 0); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
+  if (id === 'q') { const v = e.target.value.trim(); const mn = $('#main'); const was = mn.classList.contains('nohero'); $('#top').classList.toggle('act', !!(v || effSel().length)); const nh = !!v || effSel().length > 0; mn.classList.toggle('nohero', nh); $('#top').classList.toggle('has', !!e.target.value); if (nh !== was) scrollTo(0, 0); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
   if (id === 'ss') { const l = $('#sl'); if (l) l.innerHTML = listHTML(e.target.value); }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { clearTimeout(deb); addHist(e.target.value.trim()); runSearch(); e.target.blur(); } });
@@ -827,12 +830,12 @@ const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/head
 const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, nextReady:null, nextPromise:null, playing:false, posters:[], pIdx:-1, pFlip:0, pT:null, pFetching:false };
 const heroEl = () => document.getElementById('hero');
 const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* Hero is in-flow at top of home/search view: always first on load, regardless of saved
-   studio filter (filter only affects films below). Collapses only while a query is typed. */
+/* Hero is in-flow at top of home/search view, shown ONLY when no studio is selected
+   and no query is typed (saved studio selection on load = no hero, films at top). */
 function heroVisible() {
   const el = heroEl(); if (!el || cur().v !== 'search') return false;
   const q = document.getElementById('q');
-  if ((q && q.value.trim()) || R.q) return false;
+  if ((q && q.value.trim()) || R.q || effSel().length) return false;
   return scrollY < Math.max(240, el.offsetHeight * 0.72);
 }
 function heroSync() {
@@ -847,8 +850,7 @@ function heroSync() {
   else heroStop();
 }
 function heroStop() {
-  if (!HERO.playing && !HERO.pT) { HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} }); return; }
-  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearTimeout(HERO.pT); HERO.pT = null;
+  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearInterval(HERO.pT); HERO.pT = null;
   HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
   HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
   const el = heroEl(); if (el) el.classList.remove('vid-on');
