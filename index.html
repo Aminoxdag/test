@@ -154,15 +154,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 /* ===== ambient hero banner (in-flow, always first on home) ===== */
 #hero{position:relative;height:100svh;min-height:540px;margin:calc(-10px - env(safe-area-inset-top)) -18px 0;overflow:hidden;pointer-events:none;background:var(--bg)}
 main.nohero #hero{display:none}
-/* Poster layer is fallback ONLY: fully hidden once video is playing, so no
-   double image; solid --bg behind videos keeps crossfades clean. */
-#hero .hpost{position:absolute;inset:0;opacity:1;visibility:visible;transition:opacity .8s ease,visibility 0s}
-#hero.vid-on .hpost{opacity:0;visibility:hidden;transition:opacity .8s ease,visibility 0s linear .8s}
-#hero .hpost img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease;filter:blur(1.5px) saturate(.75) brightness(.85)}
-#hero .hpost img.on{opacity:.45;animation:kb 7.5s ease-out forwards}
-#hero .hpost img.on.alt{animation-name:kb2}
-@keyframes kb{from{transform:scale(1.08) translateY(0)}to{transform:scale(1.18) translateY(-2.5%)}}
-@keyframes kb2{from{transform:scale(1.18) translateY(-2%)}to{transform:scale(1.09) translateY(1%)}}
+/* Video only: plain dark background while clips load/retry. */
 #hero video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
 #hero video.on{opacity:.38}
 #hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.55),rgba(5,5,7,.05) 34%,rgba(5,5,7,.38) 62%,var(--bg) 99%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.55))}
@@ -171,7 +163,7 @@ main.nohero #hero{display:none}
 @keyframes hint{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(6px);opacity:.85}}
 main .top{margin-top:-166px}
 main.nohero .top{margin-top:0}
-@media(prefers-reduced-motion:reduce){#hero video,#hero .hpost img{transition:none;animation:none}#hero .hhint{animation:none}}
+@media(prefers-reduced-motion:reduce){#hero video{transition:none}#hero .hhint{animation:none}}
 </style>
 </head>
 <body>
@@ -577,7 +569,7 @@ const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddo
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
 function searchV() {
   const act = R.q || effSel().length;
-  return `<section id="hero" aria-hidden="true"><div class="hpost"><img alt="" referrerpolicy="no-referrer"><img alt="" referrerpolicy="no-referrer"></div><div class="hshade"></div><div class="htitle">VIXEN</div><div class="hhint">\u2304</div></section><div id="top" class="top ${act ? 'act' : ''}${R.q ? ' has' : ''}"><span class="aura"></span><span class="glow"></span>
+  return `<section id="hero" aria-hidden="true"><div class="hshade"></div><div class="htitle">VIXEN</div><div class="hhint">\u2304</div></section><div id="top" class="top ${act ? 'act' : ''}${R.q ? ' has' : ''}"><span class="aura"></span><span class="glow"></span>
 <svg class="si" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="q" class="inp sbar" type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('searchPh')}" value="${esc(R.q)}">
 <button class="clr" data-act="clear" aria-label="clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -608,7 +600,7 @@ function runSearch(fromState) {
 function updateRes() {
   const dd = $('#dd'); if (dd) dd.innerHTML = ddHTML(); const fb = $('.fbtn'); if (fb) fb.classList.toggle('f-on', filtersActive());
   const el = $('#res'); if (!el) return;
-  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync(); heroPosters(R.sf.items);
+  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync();
   stLine(true);
   if (!act) { el.innerHTML = histHTML() + `<h2>${t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
   let h = ''; W = null;
@@ -829,7 +821,7 @@ document.addEventListener('pointermove', e => { const b = e.target.closest && e.
 
 /* ================= AMBIENT HERO ================= */
 const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/heads/main/pomfblackedfull.txt';
-const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, failT:null, nextReady:null, nextPromise:null, playing:false, vidLive:false, posters:[], pIdx:-1, pFlip:0, pT:null, pFetching:false };
+const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, failT:null, nextReady:null, nextPromise:null, playing:false };
 const heroEl = () => document.getElementById('hero');
 const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* Hero is in-flow at top of home/search view, shown ONLY when no studio is selected
@@ -845,57 +837,15 @@ function heroSync() {
   if (el) { /* parallax fade as it scrolls away */
     const h = el.offsetHeight || innerHeight, f = Math.min(1, Math.max(0, scrollY / (h * 0.85)));
     el.style.opacity = String(1 - f * 0.92);
-    const m = el.querySelector('.hpost'); if (m) m.style.transform = 'translateY(' + Math.round(scrollY * 0.32) + 'px)';
     HERO.vids.forEach(v => { if (v.parentNode === el) v.style.transform = 'scale(1.05) translateY(' + Math.round(scrollY * 0.3) + 'px)'; });
   }
-  if (heroVisible() && !document.hidden) { if (!HERO.vidLive) heroPosterStart(); if (heroAllowed()) heroStart(); }
+  if (heroVisible() && !document.hidden && heroAllowed()) heroStart();
   else heroStop();
 }
 function heroStop() {
-  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearTimeout(HERO.failT); clearInterval(HERO.pT); HERO.pT = null;
-  HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false; HERO.vidLive = false;
+  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearTimeout(HERO.failT);
+  HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
   HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
-  const el = heroEl(); if (el) el.classList.remove('vid-on');
-}
-/* Video/poster exclusivity: posters show only until video actually plays,
-   and return only if video fails/stalls. Never both at once. */
-function heroVidLive(on) {
-  HERO.vidLive = on;
-  const el = heroEl(); if (el) el.classList.toggle('vid-on', on);
-  if (on) { clearTimeout(HERO.failT); clearInterval(HERO.pT); HERO.pT = null; }
-  else if (heroVisible() && !document.hidden) heroPosterStart();
-}
-/* ---- poster fallback layer: faded Ken Burns stills, alive even if pomf video never loads ---- */
-function heroPosters(items) {
-  if (!items || !items.length) return;
-  const add = items.map(x => x.bg || x.img).filter(Boolean);
-  const before = HERO.posters.length;
-  HERO.posters = [...new Set([...HERO.posters, ...add])].slice(0, 36);
-  if (!before && HERO.posters.length) heroPosterStart();
-}
-async function heroPosterFetch() {
-  if (HERO.posters.length || HERO.pFetching) return;
-  HERO.pFetching = true;
-  try { const d = await api('/scenes', {site_id:'200', page:1, per_page:24}); heroPosters((d.data || []).map(normScene)); } catch (e) {}
-  HERO.pFetching = false;
-}
-function heroPosterShow() {
-  const el = heroEl(); if (!el || !HERO.posters.length) return;
-  const imgs = el.querySelectorAll('.hpost img'); if (imgs.length < 2) return;
-  HERO.pIdx = (HERO.pIdx + 1) % HERO.posters.length;
-  const show = imgs[HERO.pFlip], hide = imgs[1 - HERO.pFlip]; HERO.pFlip = 1 - HERO.pFlip;
-  show.classList.remove('on', 'alt'); void show.offsetWidth; /* restart Ken Burns */
-  show.src = HERO.posters[HERO.pIdx];
-  show.classList.toggle('alt', HERO.pIdx % 2 === 1); show.classList.add('on');
-  hide.classList.remove('on');
-}
-function heroPosterStart() {
-  if (HERO.pT || HERO.vidLive || !heroVisible() || document.hidden) return;
-  if (!HERO.posters.length) { heroPosterFetch(); return; }
-  const el = heroEl();
-  if (el && !el.querySelector('.hpost img.on')) heroPosterShow();
-  if (!heroAllowed()) return; /* static poster for save-data / reduced motion */
-  HERO.pT = setInterval(() => { if (!HERO.vidLive && heroVisible() && !document.hidden) heroPosterShow(); }, 6000);
 }
 async function heroList() {
   if (HERO.list) return HERO.list;
@@ -920,7 +870,7 @@ function heroPick() {
 function heroPrepare(v, url) {
   return new Promise(resolve => {
     let done = false;
-    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = v.onplaying = v.onwaiting = v.onended = null; resolve(ok); };
+    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = v.onwaiting = v.onended = null; resolve(ok); };
     const to = setTimeout(() => finish(false), 20000);
     v.onerror = () => finish(false);
     v.onloadedmetadata = () => {
@@ -949,28 +899,24 @@ async function heroSegment(gen, first) {
   }
   if (!ready || !ready.ok) {
     if (gen === HERO.gen) {
-      const curV = HERO.vids[HERO.cur];
-      if (!curV || curV.paused || curV.ended) heroVidLive(false); /* posters return */
       HERO.segT = setTimeout(() => heroSegment(gen, true), 3000);
     }
     return;
   }
   if (gen !== HERO.gen) return;
   const v = HERO.vids[ready.idx], other = HERO.vids[1 - ready.idx];
-  v.onplaying = () => { if (gen === HERO.gen) heroVidLive(true); };
   try { await v.play(); } catch (e) {
-    if (gen === HERO.gen) { const curV = HERO.vids[HERO.cur]; if (!curV || curV.paused || curV.ended) heroVidLive(false); HERO.playing = false; }
+    if (gen === HERO.gen) HERO.segT = setTimeout(() => heroSegment(gen, true), 3000); /* keep retrying */
     return;
   }
   if (gen !== HERO.gen) { v.pause(); return; }
   HERO.cur = ready.idx;
   v.classList.add('on'); other.classList.remove('on');
-  heroVidLive(true); /* posters fade fully out; only video over solid bg */
-  v.onwaiting = () => { /* long stall -> posters return, try a fresh clip */
+  v.onwaiting = () => { /* long stall -> try a fresh clip */
     clearTimeout(HERO.failT);
     HERO.failT = setTimeout(() => {
       if (gen === HERO.gen && HERO.cur === ready.idx && (v.paused || v.readyState < 3)) {
-        v.classList.remove('on'); heroVidLive(false);
+        v.classList.remove('on');
         clearTimeout(HERO.segT); clearTimeout(HERO.prepT);
         HERO.segT = setTimeout(() => heroSegment(gen, true), 500);
       }
@@ -978,7 +924,7 @@ async function heroSegment(gen, first) {
   };
   v.onended = v.onerror = () => {
     if (gen === HERO.gen && HERO.cur === ready.idx) {
-      v.classList.remove('on'); heroVidLive(false);
+      v.classList.remove('on');
       clearTimeout(HERO.segT); clearTimeout(HERO.prepT);
       HERO.segT = setTimeout(() => heroSegment(gen, true), 500);
     }
@@ -1008,9 +954,7 @@ async function heroStart() {
   const gen = ++HERO.gen;
   const list = await heroList();
   if (gen !== HERO.gen) return;
-  if (!list || !list.length) { HERO.playing = false; heroVidLive(false); return; }
-  clearTimeout(HERO.failT);
-  HERO.failT = setTimeout(() => { if (gen === HERO.gen && !HERO.vidLive) heroVidLive(false); }, 10000);
+  if (!list || !list.length) { HERO.list = null; HERO.segT = setTimeout(() => { if (gen === HERO.gen) { HERO.playing = false; heroSync(); } }, 10000); return; }
   heroSegment(gen, true);
 }
 addEventListener('scroll', () => heroSync(), { passive:true });
