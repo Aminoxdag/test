@@ -151,20 +151,28 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 /* ===== description language ===== */
 .dtx{white-space:pre-line;color:#c0c2c9;margin:0 0 6px;line-height:1.85}
 
-/* ===== ambient hero banner ===== */
-#hero{position:absolute;top:0;left:50%;transform:translateX(-50%);width:100vw;max-width:100vw;height:clamp(380px,58vh,560px);overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .7s ease;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
-#hero.show{opacity:1}
+/* ===== ambient hero banner (in-flow, always first on home) ===== */
+#hero{position:relative;height:100svh;min-height:540px;margin:calc(-10px - env(safe-area-inset-top)) -18px 0;overflow:hidden;pointer-events:none;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
+main.nohero #hero{display:none}
+#hero .hpost{position:absolute;inset:0}
+#hero .hpost img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.4s ease;filter:blur(1.5px) saturate(.75) brightness(.85)}
+#hero .hpost img.on{opacity:.45;animation:kb 7.5s ease-out forwards}
+#hero .hpost img.on.alt{animation-name:kb2}
+#hero.vid-on .hpost img.on{opacity:.16}
+@keyframes kb{from{transform:scale(1.08) translateY(0)}to{transform:scale(1.18) translateY(-2.5%)}}
+@keyframes kb2{from{transform:scale(1.18) translateY(-2%)}to{transform:scale(1.09) translateY(1%)}}
 #hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
 #hero video.on{opacity:.38}
-#hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.58),rgba(5,5,7,.06) 34%,rgba(5,5,7,.40) 64%,var(--bg) 98%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.58))}
-#hero .htitle{position:absolute;left:0;right:0;bottom:148px;text-align:center;font:400 32px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.80);text-shadow:0 2px 24px rgba(0,0,0,.8)}
-#app{position:relative;z-index:1}
-#app>main.idle:first-child{padding-top:calc(clamp(380px,58vh,560px) - 124px)}
-@media(prefers-reduced-motion:reduce){#hero,#hero video{transition:none}}
+#hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.55),rgba(5,5,7,.05) 34%,rgba(5,5,7,.38) 62%,var(--bg) 99%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.55))}
+#hero .htitle{position:absolute;left:0;right:0;bottom:196px;text-align:center;font:400 34px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.82);text-shadow:0 2px 24px rgba(0,0,0,.8)}
+#hero .hhint{position:absolute;left:0;right:0;bottom:86px;text-align:center;font-size:20px;color:rgba(232,233,238,.55);animation:hint 2.2s ease-in-out infinite}
+@keyframes hint{0%,100%{transform:translateY(0);opacity:.45}50%{transform:translateY(6px);opacity:.85}}
+main .top{margin-top:-166px}
+main.nohero .top{margin-top:0}
+@media(prefers-reduced-motion:reduce){#hero video,#hero .hpost img{transition:none;animation:none}#hero .hhint{animation:none}}
 </style>
 </head>
 <body>
-<div id="hero" aria-hidden="true"><div class="hshade"></div><div class="htitle">VIXEN</div></div>
 <div id="app"></div>
 <script>
 'use strict';
@@ -388,6 +396,7 @@ async function fetchScenes({q, page, signal, keys}) {
   if (!ok.length) throw rs[0].reason;
   const seen = new Set(), items = [];
   ok.forEach(d => (d.data || []).map(normScene).forEach(s => { if (!seen.has(s.id) && studioOK(s, keys)) { seen.add(s.id); items.push(s); } }));
+  if (!q) items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   return {items, more:ok.some(hasMore), page};
 }
 async function fetchPerformers(q, page, signal) {
@@ -424,7 +433,7 @@ class Feed {
     finally { if (ctl === this.ctl) { this.busy = false; this.cb(); } }
   }
 }
-R.sf = new Feed((p, s) => fetchScenes({q:R.q, page:p, signal:s}), () => updateRes());
+R.sf = new Feed((p, s) => fetchScenes({q:R.q, page:p, signal:s, keys:(effSel().length || R.q) ? effSel() : ['blacked','blackedraw']}), () => updateRes());
 R.pf = new Feed((p, s) => fetchPerformers(R.q, p, s), () => updateRes());
 let W = null;
 const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && W) W.next(); }, {rootMargin:'400px'});
@@ -436,6 +445,7 @@ document.addEventListener('load', e => { const el = e.target; if (el && el.tagNa
 const im = (src, cls = '') => `<div class="im ${cls}${src ? '' : ' ph'}">${src ? `<img class="${LOADED.has(src) ? 'ok' : ''}" loading="lazy" decoding="async" referrerpolicy="no-referrer" src="${esc(src)}" alt="">` : ''}</div>`;
 document.addEventListener('error', e => {
   const el = e.target;
+  if (el && el.tagName === 'IMG' && el.closest && el.closest('#hero')) { el.classList.remove('on'); return; }
   if (el && el.tagName === 'IMG') { dbg('IMG FAIL ' + (el.src || '').slice(0, 90)); const w = el.parentNode; el.remove(); if (w) w.classList.add('ph'); }
 }, true);
 
@@ -525,10 +535,10 @@ function render() {
   else if (c.v === 'scene') { body = sceneV(SC.get(c.a)); loadFull(c.a); }
   else if (c.v === 'perf') { title = (PF.get(c.a) || {}).name || ''; body = perfV(c.a); }
   else if (c.v === 'studio') { title = (CATALOG.find(x => x.key === c.a) || {}).name || ''; body = studioV(c.a); }
-  const idle = c.v === 'search' && !(R.q || effSel().length);
+  const idle = c.v === 'search' && !!R.q;
   const fv = (c.v === 'scene' || c.v === 'perf') ? `<button class="fav ${(c.v === 'scene' ? S.favS : S.favP)[c.a] ? 'on' : ''}" data-act="fav" aria-label="fav">${HEART}</button>` : '';
   const hdr = (sub || c.v !== 'search') ? `<header>${sub ? `<button class="back" data-act="back" aria-label="back">${S.lang === 'ar' ? '→' : '←'}</button>` : ''}<h1>${esc(title)}</h1><div class="hi">${fv}</div></header>` : '';
-  $('#app').innerHTML = `${hdr}<main id="main" class="${idle ? 'idle' : ''}">${body}</main>${sub ? '' : navHTML(c)}`;
+  $('#app').innerHTML = `${hdr}<main id="main" class="${idle ? 'nohero' : ''}">${body}</main>${sub ? '' : navHTML(c)}`;
   if (ANIM !== null) { const m = $('#main'); m.style.setProperty('--d', ANIM * (S.lang === 'ar' ? -1 : 1)); m.classList.add('vin'); ANIM = null; }
   if (c.v === 'search') updateRes();
   if (c.v === 'perf') updatePV();
@@ -562,7 +572,7 @@ const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddo
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
 function searchV() {
   const act = R.q || effSel().length;
-  return `<div id="top" class="top ${act ? 'act' : ''}${R.q ? ' has' : ''}"><span class="aura"></span><span class="glow"></span>
+  return `<section id="hero" aria-hidden="true"><div class="hpost"><img alt="" referrerpolicy="no-referrer"><img alt="" referrerpolicy="no-referrer"></div><div class="hshade"></div><div class="htitle">VIXEN</div><div class="hhint">\u2304</div></section><div id="top" class="top ${act ? 'act' : ''}${R.q ? ' has' : ''}"><span class="aura"></span><span class="glow"></span>
 <svg class="si" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="q" class="inp sbar" type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('searchPh')}" value="${esc(R.q)}">
 <button class="clr" data-act="clear" aria-label="clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
@@ -587,15 +597,15 @@ function runSearch(fromState) {
   R.sf.reset(); R.pf.reset();
   const hasQ = !!R.q, hasSt = effSel().length > 0;
   if (hasQ && S.type !== 'scenes') R.pf.next();
-  if ((hasQ || hasSt) && S.type !== 'performers') R.sf.next();
+  if (S.type !== 'performers' || !hasQ) R.sf.next();
   updateRes();
 }
 function updateRes() {
   const dd = $('#dd'); if (dd) dd.innerHTML = ddHTML(); const fb = $('.fbtn'); if (fb) fb.classList.toggle('f-on', filtersActive());
   const el = $('#res'); if (!el) return;
-  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) mn.classList.toggle('idle', !act); heroSync();
-  stLine(act);
-  if (!act) { el.innerHTML = histHTML(); W = null; return; }
+  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) mn.classList.toggle('nohero', !!R.q); heroSync(); heroPosters(R.sf.items);
+  stLine(true);
+  if (!act) { el.innerHTML = histHTML() + `<h2>${t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
   let h = ''; W = null;
   if (S.type !== 'scenes' && R.q) {
     const pf = R.pf;
@@ -792,7 +802,7 @@ document.addEventListener('click', e => {
 let deb;
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'q') { const a = !!(e.target.value.trim() || effSel().length); $('#top').classList.toggle('act', a); $('#main').classList.toggle('idle', !a); $('#top').classList.toggle('has', !!e.target.value); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
+  if (id === 'q') { const v = e.target.value.trim(); const mn = $('#main'); const was = mn.classList.contains('nohero'); $('#top').classList.toggle('act', !!(v || effSel().length)); mn.classList.toggle('nohero', !!v); $('#top').classList.toggle('has', !!e.target.value); if (!!v !== was) scrollTo(0, 0); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
   if (id === 'ss') { const l = $('#sl'); if (l) l.innerHTML = listHTML(e.target.value); }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { clearTimeout(deb); addHist(e.target.value.trim()); runSearch(); e.target.blur(); } });
@@ -814,23 +824,66 @@ document.addEventListener('pointermove', e => { const b = e.target.closest && e.
 
 /* ================= AMBIENT HERO ================= */
 const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/heads/main/pomfblackedfull.txt';
-const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, nextReady:null, nextPromise:null, playing:false };
+const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, nextReady:null, nextPromise:null, playing:false, posters:[], pIdx:-1, pFlip:0, pT:null, pFetching:false };
 const heroEl = () => document.getElementById('hero');
 const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-function heroEligible() {
+/* Hero is in-flow at top of home/search view: always first on load, regardless of saved
+   studio filter (filter only affects films below). Collapses only while a query is typed. */
+function heroVisible() {
+  const el = heroEl(); if (!el || cur().v !== 'search') return false;
   const q = document.getElementById('q');
-  return cur().v === 'search' && !((q && q.value.trim()) || R.q || effSel().length) && scrollY < 90;
+  if ((q && q.value.trim()) || R.q) return false;
+  return scrollY < Math.max(240, el.offsetHeight * 0.72);
 }
 function heroSync() {
-  const el = heroEl(); if (!el) return;
-  const show = heroEligible();
-  el.classList.toggle('show', show);
-  if (show && heroAllowed() && !document.hidden) heroStart();
+  const el = heroEl();
+  if (el) { /* parallax fade as it scrolls away */
+    const h = el.offsetHeight || innerHeight, f = Math.min(1, Math.max(0, scrollY / (h * 0.85)));
+    el.style.opacity = String(1 - f * 0.92);
+    const m = el.querySelector('.hpost'); if (m) m.style.transform = 'translateY(' + Math.round(scrollY * 0.32) + 'px)';
+    HERO.vids.forEach(v => { if (v.parentNode === el) v.style.transform = 'scale(1.05) translateY(' + Math.round(scrollY * 0.3) + 'px)'; });
+  }
+  if (heroVisible() && !document.hidden) { heroPosterStart(); if (heroAllowed()) heroStart(); }
   else heroStop();
 }
 function heroStop() {
-  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
+  if (!HERO.playing && !HERO.pT) { HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} }); return; }
+  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); clearTimeout(HERO.pT); HERO.pT = null;
+  HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
   HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
+  const el = heroEl(); if (el) el.classList.remove('vid-on');
+}
+/* ---- poster fallback layer: faded Ken Burns stills, alive even if pomf video never loads ---- */
+function heroPosters(items) {
+  if (!items || !items.length) return;
+  const add = items.map(x => x.bg || x.img).filter(Boolean);
+  const before = HERO.posters.length;
+  HERO.posters = [...new Set([...HERO.posters, ...add])].slice(0, 36);
+  if (!before && HERO.posters.length) heroPosterStart();
+}
+async function heroPosterFetch() {
+  if (HERO.posters.length || HERO.pFetching) return;
+  HERO.pFetching = true;
+  try { const d = await api('/scenes', {site_id:'200', page:1, per_page:24}); heroPosters((d.data || []).map(normScene)); } catch (e) {}
+  HERO.pFetching = false;
+}
+function heroPosterShow() {
+  const el = heroEl(); if (!el || !HERO.posters.length) return;
+  const imgs = el.querySelectorAll('.hpost img'); if (imgs.length < 2) return;
+  HERO.pIdx = (HERO.pIdx + 1) % HERO.posters.length;
+  const show = imgs[HERO.pFlip], hide = imgs[1 - HERO.pFlip]; HERO.pFlip = 1 - HERO.pFlip;
+  show.classList.remove('on', 'alt'); void show.offsetWidth; /* restart Ken Burns */
+  show.src = HERO.posters[HERO.pIdx];
+  show.classList.toggle('alt', HERO.pIdx % 2 === 1); show.classList.add('on');
+  hide.classList.remove('on');
+}
+function heroPosterStart() {
+  if (HERO.pT || !heroVisible() || document.hidden) return;
+  if (!HERO.posters.length) { heroPosterFetch(); return; }
+  const el = heroEl();
+  if (el && !el.querySelector('.hpost img.on')) heroPosterShow();
+  if (!heroAllowed()) return; /* static poster for save-data / reduced motion */
+  HERO.pT = setInterval(() => { if (heroVisible() && !document.hidden) heroPosterShow(); }, 6000);
 }
 async function heroList() {
   if (HERO.list) return HERO.list;
@@ -889,6 +942,7 @@ async function heroSegment(gen, first) {
   if (gen !== HERO.gen) { v.pause(); return; }
   HERO.cur = ready.idx;
   v.classList.add('on'); other.classList.remove('on');
+  const hel = heroEl(); if (hel) hel.classList.add('vid-on');
   setTimeout(() => { if (HERO.cur !== 1 - ready.idx) other.pause(); }, 900);
   /* preload next clip during this segment, swap after 15s */
   HERO.prepT = setTimeout(() => {
@@ -903,11 +957,13 @@ async function heroSegment(gen, first) {
   HERO.segT = setTimeout(() => heroSegment(gen, false), 15000);
 }
 async function heroStart() {
-  if (HERO.playing) return;
   const el = heroEl(); if (!el) return;
   if (!HERO.vids.length) {
-    HERO.vids = [0, 1].map(() => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); el.insertBefore(v, el.firstChild); return v; });
+    HERO.vids = [0, 1].map(() => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); return v; });
   }
+  const shade = el.querySelector('.hshade');
+  HERO.vids.forEach((v, i) => { if (v.parentNode !== el) el.insertBefore(v, shade); v.classList.toggle('on', i === HERO.cur && HERO.playing); });
+  if (HERO.playing) return;
   HERO.playing = true;
   const gen = ++HERO.gen;
   const list = await heroList();
@@ -920,6 +976,7 @@ document.addEventListener('visibilitychange', () => heroSync());
 
 /* ================= START ================= */
 render();
+runSearch(true);
 resolveStudios(false);
 </script>
 </body>
