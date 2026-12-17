@@ -150,9 +150,21 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 #app{position:relative}
 /* ===== description language ===== */
 .dtx{white-space:pre-line;color:#c0c2c9;margin:0 0 6px;line-height:1.85}
+
+/* ===== ambient hero banner ===== */
+#hero{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(760px,100%);height:clamp(380px,58vh,560px);overflow:hidden;pointer-events:none;z-index:0;opacity:0;transition:opacity .7s ease;background:radial-gradient(90% 70% at 50% 0%,rgba(120,122,135,.20),transparent 70%),var(--bg)}
+#hero.show{opacity:1}
+#hero video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .8s ease;filter:blur(1.5px) saturate(.72) brightness(.82);transform:scale(1.05)}
+#hero video.on{opacity:.38}
+#hero .hshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,5,7,.58),rgba(5,5,7,.06) 34%,rgba(5,5,7,.40) 64%,var(--bg) 98%),radial-gradient(125% 95% at 50% 36%,transparent 42%,rgba(5,5,7,.58))}
+#hero .htitle{position:absolute;left:0;right:0;bottom:148px;text-align:center;font:400 32px var(--serif);letter-spacing:.24em;text-indent:.24em;color:rgba(232,233,238,.80);text-shadow:0 2px 24px rgba(0,0,0,.8)}
+#app{position:relative;z-index:1}
+#app>main.idle:first-child{padding-top:calc(clamp(380px,58vh,560px) - 124px)}
+@media(prefers-reduced-motion:reduce){#hero,#hero video{transition:none}}
 </style>
 </head>
 <body>
+<div id="hero" aria-hidden="true"><div class="hshade"></div><div class="htitle">VIXEN</div></div>
 <div id="app"></div>
 <script>
 'use strict';
@@ -521,6 +533,7 @@ function render() {
   if (c.v === 'search') updateRes();
   if (c.v === 'perf') updatePV();
   if (c.v === 'studio') updateST();
+  heroSync();
 }
 const FULL = new Set();
 function loadFull(id) {
@@ -580,7 +593,7 @@ function runSearch(fromState) {
 function updateRes() {
   const dd = $('#dd'); if (dd) dd.innerHTML = ddHTML(); const fb = $('.fbtn'); if (fb) fb.classList.toggle('f-on', filtersActive());
   const el = $('#res'); if (!el) return;
-  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) mn.classList.toggle('idle', !act);
+  const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) mn.classList.toggle('idle', !act); heroSync();
   stLine(act);
   if (!act) { el.innerHTML = histHTML(); W = null; return; }
   let h = ''; W = null;
@@ -779,7 +792,7 @@ document.addEventListener('click', e => {
 let deb;
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'q') { const a = !!(e.target.value.trim() || effSel().length); $('#top').classList.toggle('act', a); $('#main').classList.toggle('idle', !a); $('#top').classList.toggle('has', !!e.target.value); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
+  if (id === 'q') { const a = !!(e.target.value.trim() || effSel().length); $('#top').classList.toggle('act', a); $('#main').classList.toggle('idle', !a); $('#top').classList.toggle('has', !!e.target.value); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 450); }
   if (id === 'ss') { const l = $('#sl'); if (l) l.innerHTML = listHTML(e.target.value); }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { clearTimeout(deb); addHist(e.target.value.trim()); runSearch(); e.target.blur(); } });
@@ -797,6 +810,112 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('pointermove', e => { const b = e.target.closest && e.target.closest('#top'); if (!b) return; const r = b.getBoundingClientRect(); b.style.setProperty('--mx', (e.clientX - r.left) + 'px'); b.style.setProperty('--my', (e.clientY - r.top) + 'px'); }, {passive:true});
+
+
+/* ================= AMBIENT HERO ================= */
+const HERO_URL = 'https://raw.githubusercontent.com/Aminoxdag/My-links/refs/heads/main/pomfblackedfull.txt';
+const HERO = { list:null, fetching:false, vids:[], cur:-1, last:'', gen:0, segT:null, prepT:null, nextReady:null, nextPromise:null, playing:false };
+const heroEl = () => document.getElementById('hero');
+const heroAllowed = () => !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+function heroEligible() {
+  const q = document.getElementById('q');
+  return cur().v === 'search' && !((q && q.value.trim()) || R.q || effSel().length) && scrollY < 90;
+}
+function heroSync() {
+  const el = heroEl(); if (!el) return;
+  const show = heroEligible();
+  el.classList.toggle('show', show);
+  if (show && heroAllowed() && !document.hidden) heroStart();
+  else heroStop();
+}
+function heroStop() {
+  HERO.gen++; clearTimeout(HERO.segT); clearTimeout(HERO.prepT); HERO.nextReady = null; HERO.nextPromise = null; HERO.playing = false;
+  HERO.vids.forEach(v => { try { v.pause(); } catch (e) {} });
+}
+async function heroList() {
+  if (HERO.list) return HERO.list;
+  try { const c = sessionStorage.getItem('hero-list-v1'); if (c) { HERO.list = JSON.parse(c); if (HERO.list.length) return HERO.list; } } catch (e) {}
+  if (HERO.fetching) return null;
+  HERO.fetching = true;
+  try {
+    const r = await fetch(HERO_URL); if (!r.ok) throw 0;
+    const txt = await r.text();
+    HERO.list = [...new Set(txt.match(/https?:\/\/\S+?\.mp4/gi) || [])];
+    try { sessionStorage.setItem('hero-list-v1', JSON.stringify(HERO.list)); } catch (e) {}
+  } catch (e) { HERO.list = []; }
+  HERO.fetching = false;
+  return HERO.list;
+}
+function heroPick() {
+  const L = HERO.list; if (!L || !L.length) return '';
+  let u = L[Math.floor(Math.random() * L.length)];
+  if (L.length > 1) while (u === HERO.last) u = L[Math.floor(Math.random() * L.length)];
+  HERO.last = u; return u;
+}
+function heroPrepare(v, url) {
+  return new Promise(resolve => {
+    let done = false;
+    const finish = ok => { if (done) return; done = true; clearTimeout(to); v.onloadedmetadata = v.oncanplay = v.onerror = v.onseeked = null; resolve(ok); };
+    const to = setTimeout(() => finish(false), 8000);
+    v.onerror = () => finish(false);
+    v.onloadedmetadata = () => {
+      const d = v.duration;
+      if (isFinite(d) && d > 25) { try { v.currentTime = d * 0.05 + Math.random() * Math.max(1, d - 20 - d * 0.05); } catch (e) {} }
+      else if (isFinite(d) && d > 2) { try { v.currentTime = Math.random() * Math.max(0.1, d - 1); } catch (e) {} }
+    };
+    v.oncanplay = () => finish(true);
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.removeAttribute('controls');
+    v.src = url; v.load();
+  });
+}
+async function heroSegment(gen, first) {
+  if (gen !== HERO.gen) return;
+  let ready = first ? null : HERO.nextReady;
+  if (!ready && !first && HERO.nextPromise) ready = await Promise.race([HERO.nextPromise, new Promise(r => setTimeout(() => r(null), 6000))]);
+  HERO.nextReady = null; HERO.nextPromise = null;
+  for (let tries = 0; tries < 6 && gen === HERO.gen; tries++) {
+    if (!ready) {
+      const idx = HERO.cur === 0 ? 1 : 0;
+      ready = { idx, ok: await heroPrepare(HERO.vids[idx], heroPick()) };
+    }
+    if (gen !== HERO.gen) return;
+    if (ready.ok) break;
+    ready = null;
+  }
+  if (!ready || !ready.ok || gen !== HERO.gen) { HERO.playing = false; return; }
+  const v = HERO.vids[ready.idx], other = HERO.vids[1 - ready.idx];
+  try { await v.play(); } catch (e) { if (gen === HERO.gen) { HERO.playing = false; } return; }
+  if (gen !== HERO.gen) { v.pause(); return; }
+  HERO.cur = ready.idx;
+  v.classList.add('on'); other.classList.remove('on');
+  setTimeout(() => { if (HERO.cur !== 1 - ready.idx) other.pause(); }, 900);
+  /* preload next clip during this segment, swap after 15s */
+  HERO.prepT = setTimeout(() => {
+    if (gen !== HERO.gen) return;
+    const idx = 1 - HERO.cur;
+    HERO.nextPromise = heroPrepare(HERO.vids[idx], heroPick()).then(ok => {
+      const r = { idx, ok };
+      if (gen === HERO.gen) HERO.nextReady = r;
+      return r;
+    });
+  }, 10500);
+  HERO.segT = setTimeout(() => heroSegment(gen, false), 15000);
+}
+async function heroStart() {
+  if (HERO.playing) return;
+  const el = heroEl(); if (!el) return;
+  if (!HERO.vids.length) {
+    HERO.vids = [0, 1].map(() => { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); el.insertBefore(v, el.firstChild); return v; });
+  }
+  HERO.playing = true;
+  const gen = ++HERO.gen;
+  const list = await heroList();
+  if (gen !== HERO.gen) return;
+  if (!list || !list.length) { HERO.playing = false; return; }
+  heroSegment(gen, true);
+}
+addEventListener('scroll', () => heroSync(), { passive:true });
+document.addEventListener('visibilitychange', () => heroSync());
 
 /* ================= START ================= */
 render();
