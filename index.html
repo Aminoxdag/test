@@ -161,17 +161,17 @@ const BASE = 'https://api.theporndb.net';
 const DEFAULT_TOKEN = 'anB4dGD3YVJ2pAVQhlmHpTE1qDMSfxlA0JYF9KOHfc6e8cac'; // can be overridden in Settings
 const LS = 'vmf-v1';
 
-/* Studio catalog: names/aliases only. IDs are resolved from the live /sites endpoint (never guessed). */
+/* Studio catalog: IDs verified against the live /sites endpoint (2026-12-17) and used as seed/fallback so studios stay selectable if /sites fails; resolveStudios still refreshes logos/records from the API. */
 const CATALOG = [
-  {key:'vixen',name:'Vixen',aliases:['vixen']},
-  {key:'blacked',name:'BLACKED',aliases:['blacked']},
-  {key:'blackedraw',name:'BLACKEDraw',aliases:['blackedraw','blacked raw']},
-  {key:'tushy',name:'TUSHY',aliases:['tushy']},
-  {key:'tushyraw',name:'TUSHY Raw',aliases:['tushyraw','tushy raw']},
-  {key:'deeper',name:'DEEPER',aliases:['deeper']},
-  {key:'slayed',name:'Slayed',aliases:['slayed']},
-  {key:'milfy',name:'Milfy',aliases:['milfy']},
-  {key:'tabooheat',name:'Taboo Heat',aliases:['tabooheat','taboo heat']}
+  {key:'vixen',name:'Vixen',aliases:['vixen'],id:'3372'},
+  {key:'blacked',name:'BLACKED',aliases:['blacked'],id:'200'},
+  {key:'blackedraw',name:'BLACKEDraw',aliases:['blackedraw','blacked raw'],id:'202'},
+  {key:'tushy',name:'TUSHY',aliases:['tushy'],id:'3417'},
+  {key:'tushyraw',name:'TUSHY Raw',aliases:['tushyraw','tushy raw'],id:'247'},
+  {key:'deeper',name:'DEEPER',aliases:['deeper'],id:'3373'},
+  {key:'slayed',name:'Slayed',aliases:['slayed'],id:'6103'},
+  {key:'milfy',name:'Milfy',aliases:['milfy'],id:'20082'},
+  {key:'tabooheat',name:'Taboo Heat',aliases:['tabooheat','taboo heat'],id:'6046'}
 ];
 
 /* ================= i18n ================= */
@@ -210,6 +210,21 @@ let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
 if (S.defSel) S.sel = [...S.defSel];
 const save = () => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
+function seedSites() {
+  if (!S.sites || typeof S.sites !== 'object') S.sites = {};
+  let changed = false;
+  for (const c of CATALOG) {
+    const cur = S.sites[c.key] || {};
+    const curIds = Array.isArray(cur.ids) ? cur.ids.map(String) : [];
+    const ids = [...new Set([c.id, ...curIds])];
+    const recs = (Array.isArray(cur.recs) && cur.recs.length) ? cur.recs : [{id:c.id, name:c.name, logo:'', url:'', parent_id:''}];
+    const kids = Array.isArray(cur.kids) ? cur.kids : [];
+    if (ids.length !== curIds.length || !cur.recs || !cur.recs.length || !Array.isArray(cur.kids)) changed = true;
+    S.sites[c.key] = {ids, kids, recs};
+  }
+  return changed;
+}
+if (seedSites()) save();
 const SEP = () => S.lang === 'ar' ? '، ' : ', ';
 const t = k => (T[S.lang] && T[S.lang][k]) || T.en[k] || k;
 const R = {q:'', sort:'rel', fy:'', fr:'', log:[], panel:true, ftab:'scenes', adv:false, resolving:false, siteErr:null};
@@ -311,7 +326,9 @@ function normPerf(p) {
 
 /* ---------- Studios: resolve real IDs from /sites ---------- */
 async function resolveStudios(force) {
-  if (!force && S.sites && Date.now() - S.sitesAt < 6048e5) return;
+  seedSites();
+  const allResolved = CATALOG.every(c => S.sites[c.key] && S.sites[c.key].ids.length);
+  if (!force && allResolved && Date.now() - S.sitesAt < 6048e5) return;
   R.resolving = true; R.siteErr = null; refreshStudioUI();
   try {
     const res = await Promise.all(CATALOG.map(c => api('/sites', {q:c.name, per_page:25}, {ttl:0}).then(d => ({c, d:d.data || []})).catch(e => ({c, e}))));
@@ -321,11 +338,14 @@ async function resolveStudios(force) {
     for (const r of res) {
       const set = new Set(r.c.aliases.map(norm));
       const m = (r.d || []).filter(x => [x.name, x.short_name, x.slug].some(v => v && set.has(norm(v))));
-      const ids = [...new Set(m.map(x => String(x.id)))];
-      const kids = [...new Set(all.filter(x => !ids.includes(String(x.id)) && x.parent_id != null && ids.includes(String(x.parent_id))).map(x => String(x.id)))];
-      sites[r.c.key] = {ids, kids, recs: m.map(x => ({id:String(x.id), name:x.name, logo:normUrl(x.logo) || normUrl(x.favicon), url:x.url || '', parent_id:x.parent_id != null ? String(x.parent_id) : ''}))};
+      const prev = S.sites[r.c.key] || {ids:[], kids:[], recs:[]};
+      const apiIds = [...new Set(m.map(x => String(x.id)))];
+      const ids = [...new Set([r.c.id, ...apiIds, ...(prev.ids || [])])];
+      const kids = [...new Set([...(prev.kids || []), ...all.filter(x => !ids.includes(String(x.id)) && x.parent_id != null && ids.includes(String(x.parent_id))).map(x => String(x.id))])];
+      const recs = m.length ? m.map(x => ({id:String(x.id), name:x.name, logo:normUrl(x.logo) || normUrl(x.favicon), url:x.url || '', parent_id:x.parent_id != null ? String(x.parent_id) : ''})) : (prev.recs && prev.recs.length ? prev.recs : [{id:r.c.id, name:r.c.name, logo:'', url:'', parent_id:''}]);
+      sites[r.c.key] = {ids, kids, recs};
     }
-    S.sites = sites; S.sitesAt = Date.now(); save();
+    S.sites = sites; S.sitesAt = res.every(r => !r.e) ? Date.now() : 0; save();
   } catch (e) { R.siteErr = e; }
   R.resolving = false; refreshStudioUI();
 }
