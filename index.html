@@ -193,7 +193,7 @@ i.sk{height:13px;border-radius:7px;margin:9px 2px}i.sk.s{width:55%}
 .play-ov{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.96);display:flex;flex-direction:column;padding:14px;gap:12px}
 .play-ov .ph{display:flex;align-items:center;gap:10px}
 .play-ov .pt{flex:1;min-width:0;font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.play-ov video{width:100%;max-height:72vh;aspect-ratio:16/9;background:#000;border-radius:14px;border:1px solid var(--bd)}
+.play-ov iframe{width:100%;max-height:72vh;aspect-ratio:16/9;background:#000;border-radius:14px;border:1px solid var(--bd)}
 .play-ov .prow{display:flex;gap:10px;flex-wrap:wrap}
 .play-ov .pmsg{color:var(--dim,#aaa);font-size:14px;text-align:center;padding:6px}
 .filester-btn.play{background:#f5c542;color:#111;border:0;cursor:pointer;font-family:inherit}
@@ -632,7 +632,7 @@ const fileditchExtBtn = (s, cls = '') => FILEDITCH[s.id] ? `<a class="filester-b
 const copyFdBtn = (s, cls = '') => FILEDITCH[s.id] ? `<button class="copy-btn ${cls}" data-act="copylinkfd" data-id="${esc(s.id)}" aria-label="${t('copyLink')} Fileditch" title="${t('copyLink')} Fileditch">${COPYICON}${cls ? `<span>${t('copyLink')}</span>` : ''}</button>` : '';
 const filesterRow = s => (FILESTER[s.id] || FILEDITCH[s.id]) ? `<div class="fstack">${FILESTER[s.id] ? `<div class="frow">${filesterBtn(s)}${copyBtn(s)}</div>` : ''}${FILEDITCH[s.id] ? `<div class="frow">${fileditchBtn(s)}${copyFdBtn(s)}</div>` : ''}</div>` : '';
 let playOv = null;
-function closePlayer() { if (!playOv) return; const v = playOv.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } playOv.remove(); playOv = null; document.body.style.overflow = ''; }
+function closePlayer() { if (!playOv) return; const f = playOv.querySelector('iframe'); if (f) f.src = 'about:blank'; playOv.remove(); playOv = null; document.body.style.overflow = ''; }
 function openPlayer(id) {
   const url = FILEDITCH[id]; if (!url) return;
   closePlayer();
@@ -641,19 +641,12 @@ function openPlayer(id) {
   document.querySelectorAll('#hero video').forEach(v => v.pause());
   const ov = document.createElement('div'); ov.className = 'play-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', title);
   ov.innerHTML = `<div class="ph"><div class="pt">${esc(title)}</div><button class="btn" data-act="closeplayer" aria-label="${t('close')}">✕</button></div>
-<video controls playsinline autoplay preload="auto" referrerpolicy="no-referrer" src="${esc(url)}"></video>
+<iframe src="${esc(url.replace('https://fileditchvids.st/', 'https://embedditch.st/'))}" allowfullscreen allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" loading="eager" title="${esc(title)}"></iframe>
 <div class="pmsg">${t('playLoading')}</div>
 <div class="prow"><a class="btn" style="text-decoration:none" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t('openFd')}</a>${FILESTER[id] ? `<a class="btn" style="text-decoration:none" href="https://filester.me/d/${esc(FILESTER[id])}" target="_blank" rel="noopener noreferrer">${t('openFs')}</a>` : ''}<button class="btn" data-act="copylinkfd" data-id="${esc(id)}">${t('copyLink')} Fileditch</button></div>`;
   document.body.appendChild(ov); playOv = ov; document.body.style.overflow = 'hidden';
-  const v = ov.querySelector('video'), msg = ov.querySelector('.pmsg');
-  let triedAlt = false;
-  v.addEventListener('canplay', () => { msg.textContent = ''; });
-  v.addEventListener('playing', () => { msg.textContent = ''; });
-  v.addEventListener('error', () => {
-    if (!triedAlt) { triedAlt = true; v.removeAttribute('referrerpolicy'); v.src = url; v.load(); const pr = v.play(); if (pr) pr.catch(() => {}); return; }
-    msg.textContent = t('playErr');
-  }, true);
-  const pr = v.play(); if (pr) pr.catch(() => { msg.textContent = ''; });
+  const fr = ov.querySelector('iframe'), msg = ov.querySelector('.pmsg');
+  fr.addEventListener('load', () => { msg.textContent = ''; });
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePlayer(); });
 let toastT;
