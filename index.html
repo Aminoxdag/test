@@ -83,6 +83,10 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 .seg button.on{background:#f4f4f6;color:#0a0a0c}
 .librow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .librow .chip{justify-content:center;min-height:52px;border-radius:16px;font-size:15px;width:100%}
+.librow .randchip{grid-column:1/-1;background:var(--ac);border-color:var(--ac);color:#141005;font-weight:800}
+.librow .randchip:disabled{opacity:.55}
+.fbtn .fcount{position:absolute;top:-6px;inset-inline-end:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--ac);color:#141005;font-size:12px;font-weight:800;display:none;align-items:center;justify-content:center}
+.fbtn.f-on .fcount{display:inline-flex}
 .authchip{background:var(--s2);white-space:nowrap;flex:none}
 .stl{min-height:24px;text-align:center;font-size:13px;color:var(--mut);margin-top:10px;font-weight:600}
 .stl.er{color:#e8a99f}
@@ -249,7 +253,7 @@ ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الف
  searchPh:'بحث…',recentP:'شوهد مؤخراً: أسماء',recentS:'شوهد مؤخراً: مشاهد',quick:'استوديوهات سريعة',recentSearch:'عمليات البحث الأخيرة',
  clear:'مسح',noRes:'لا توجد نتائج.',selAll:'تحديد الكل',clearAll:'إلغاء الكل',vmg:'مجموعة Vixen',studioFind:'ابحث في الاستوديوهات',selected:'محدد',
  reset:'إعادة ضبط الفلاتر',hideUnk:'إخفاء المشاهد بدون استوديو',libOnly:'مكتبتي فقط',sort:'الترتيب (على النتائج المحمّلة)',rel:'الأكثر صلة',newest:'الأحدث',oldest:'الأقدم',az:'أ-ي / A-Z',
- year:'السنة',minRun:'أقل مدة (دقيقة)',more:'تحميل المزيد',retry:'إعادة المحاولة',lang:'اللغة',theme:'المظهر',defType:'نوع البحث الافتراضي',
+ year:'السنة',minRun:'أقل مدة (دقيقة)',random:'🎲 فيلم عشوائي',another:'غيره 🎲',randLoading:'جارٍ اختيار فيلم…',randErr:'تعذر جلب الفيلم العشوائي، حاول مرة ثانية',duration:'المدة',durLt30:'أقل من 30 دقيقة',dur3060:'30–60 دقيقة',durGt60:'أكثر من 60 دقيقة',longest:'الأطول',shortest:'الأقصر',tag:'الوسم',more:'تحميل المزيد',retry:'إعادة المحاولة',lang:'اللغة',theme:'المظهر',defType:'نوع البحث الافتراضي',
  saveDef:'حفظ التحديد الحالي كافتراضي',layout:'العرض',grid:'شبكة',list:'قائمة',token:'مفتاح API',saveTok:'حفظ',clearHist:'مسح سجل البحث',
  clearCache:'مسح الكاش والبيانات المخزنة',debug:'سجل التصحيح',bio:'نبذة',aliases:'أسماء أخرى',details:'التفاصيل',source:'فتح الصفحة المصدر',min:'د',
  notFound:'غير موجود في ThePornDB',resolving:'جاري جلب سجلات الاستوديوهات…',refresh:'تحديث السجلات',studioNote:'الفلتر يُطبَّق على المشاهد فقط (يتم عبر site_id في الخادم ثم يُتحقق منه محلياً).',
@@ -262,7 +266,7 @@ en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',tra
  searchPh:'Search…',recentP:'Recently viewed: performers',recentS:'Recently viewed: scenes',quick:'Quick studios',recentSearch:'Recent searches',
  clear:'Clear',noRes:'No results.',selAll:'Select all',clearAll:'Clear all',vmg:'Vixen Media Group',studioFind:'Search studios',selected:'selected',
  reset:'Reset filters',hideUnk:'Hide scenes with no studio',libOnly:'My library only',sort:'Sort (loaded results)',rel:'Relevance',newest:'Newest',oldest:'Oldest',az:'A-Z',
- year:'Year',minRun:'Min runtime (min)',more:'Load more',retry:'Retry',lang:'Language',theme:'Theme',defType:'Default search type',
+ year:'Year',minRun:'Min runtime (min)',random:'🎲 Random film',another:'Another 🎲',randLoading:'Picking a film…',randErr:'Could not load a random film, try again',duration:'Duration',durLt30:'Under 30 min',dur3060:'30–60 min',durGt60:'Over 60 min',longest:'Longest',shortest:'Shortest',tag:'Tag',more:'Load more',retry:'Retry',lang:'Language',theme:'Theme',defType:'Default search type',
  saveDef:'Save current selection as default',layout:'Layout',grid:'Grid',list:'List',token:'API token',saveTok:'Save',clearHist:'Clear search history',
  clearCache:'Clear cache and stored metadata',debug:'Debug log',bio:'Bio',aliases:'Alternate names',details:'Details',source:'Open source page',min:'min',
  notFound:'Not found on ThePornDB',resolving:'Fetching studio records…',refresh:'Refresh records',studioNote:'Studio filtering applies to scenes only (server-side via site_id, then verified locally).',
@@ -274,7 +278,7 @@ en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',tra
 };
 
 /* ================= STATE ================= */
-const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],defSel:null,hideUnknown:false,libOnly:false,token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
+const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],defSel:null,hideUnknown:false,libOnly:false,fSort:'rel',fYear:'',fDur:'',fTag:'',token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
 if (S.defSel) S.sel = [...S.defSel];
@@ -300,7 +304,8 @@ function seedSites() {
 if (seedSites()) save();
 const SEP = () => S.lang === 'ar' ? '، ' : ', ';
 const t = k => (T[S.lang] && T[S.lang][k]) || T.en[k] || k;
-const R = {q:'', sort:'rel', fy:'', fr:'', log:[], panel:true, ftab:'scenes', adv:false, resolving:false, siteErr:null};
+const R = {q:'', sort:['rel','new','old','az','long','short'].includes(S.fSort)?S.fSort:'rel', fy:/^\d{4}$/.test(S.fYear||'')?S.fYear:'', fdur:['lt30','3060','gt60'].includes(S.fDur)?S.fDur:'', ftag:String(S.fTag||''), log:[], panel:true, ftab:'scenes', adv:false, resolving:false, siteErr:null};
+const saveFilters = () => { S.fSort=R.sort; S.fYear=R.fy; S.fDur=R.fdur; S.fTag=R.ftag; save(); };
 const SC = new Map(), PF = new Map(), PV = new Map(), ST = new Map();
 S.recS.forEach(s => SC.set(s.id, s));
 S.recP.forEach(p => PF.set(p.id, p));
@@ -624,6 +629,24 @@ async function copyFilester(id, el) {
   if (el) { const old = el.innerHTML; el.classList.add('done'); if (el.classList.contains('big')) el.innerHTML = '✓<span>' + t('copied') + '</span>'; setTimeout(() => { el.classList.remove('done'); el.innerHTML = old; }, 2200); }
   if (navigator.vibrate) navigator.vibrate(8);
 }
+/* Random film from the user's library (FILESTER map, 1,221 films) */
+let lastRand = '', randBusy = false;
+async function randomFilm() {
+  if (randBusy) return;
+  const ids = Object.keys(FILESTER); if (!ids.length) return;
+  const curId = cur().v === 'scene' ? cur().a : '';
+  let id = ids[Math.floor(Math.random() * ids.length)], guard = 0;
+  while ((id === lastRand || id === curId) && guard++ < 20) id = ids[Math.floor(Math.random() * ids.length)];
+  randBusy = true;
+  document.querySelectorAll('.randbtn').forEach(b => { b.disabled = true; b.dataset.old = b.textContent; b.textContent = t('randLoading'); });
+  try {
+    const d = await api('/scenes/' + encodeURIComponent(id));
+    const sc = normScene(d.data || d, true); FULL.add(sc.id); lastRand = sc.id; pushRecent('S', sc);
+    if (cur().v === 'scene') { stack[stack.length - 1] = {v:'scene', a:sc.id}; render(); scrollTo(0, 0); }
+    else go('scene', sc.id);
+  } catch (e) { showToast(t('randErr')); }
+  finally { randBusy = false; document.querySelectorAll('.randbtn').forEach(b => { b.disabled = false; if (b.dataset.old) b.textContent = b.dataset.old; }); }
+}
 const sceneCard = s => `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.img)}<button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${s.mins ? `<span class="dur">${s.mins} ${t('min')}</span>` : ''}</div><div class="cb"><h3>${esc(s.title)}</h3>
 <div class="meta">${esc([s.studio && s.studio.name, s.year].filter(Boolean).join('  /  '))}${s.mins ? ' &nbsp;' + s.mins + ' ' + t('min') : ''}</div>
 ${s.perfs.length ? `<div class="pf">${esc(s.perfs.slice(0, 3).map(p => p.name).join(SEP()))}</div>` : ''}${filesterRow(s)}</div></article>`;
@@ -642,12 +665,16 @@ function feedHTML(f, name, items, fn, wrap, empty) {
 function visible(items) {
   let a = items.slice();
   if (S.libOnly) a = a.filter(s => FILESTER[s.id]);
-  const y = parseInt(R.fy, 10), r = parseInt(R.fr, 10);
-  if (y) a = a.filter(s => s.year === String(y));
-  if (r) a = a.filter(s => s.mins >= r);
+  if (R.fy) a = a.filter(s => s.year === R.fy);
+  if (R.fdur === 'lt30') a = a.filter(s => s.mins > 0 && s.mins < 30);
+  else if (R.fdur === '3060') a = a.filter(s => s.mins >= 30 && s.mins <= 60);
+  else if (R.fdur === 'gt60') a = a.filter(s => s.mins > 60);
+  if (R.ftag) { const tg = norm(R.ftag); a = a.filter(s => (s.tags || []).some(x => norm(x) === tg)); }
   if (R.sort === 'new') a.sort((x, z) => (z.date || '').localeCompare(x.date || ''));
   if (R.sort === 'old') a.sort((x, z) => (x.date || '9').localeCompare(z.date || '9'));
   if (R.sort === 'az') a.sort((x, z) => x.title.localeCompare(z.title));
+  if (R.sort === 'long') a.sort((x, z) => (z.mins || 0) - (x.mins || 0));
+  if (R.sort === 'short') a.sort((x, z) => (x.mins || 9999) - (z.mins || 9999));
   return a;
 }
 function addHist(q) { if (!q || q.length < 2) return; S.hist = [q, ...S.hist.filter(h => h !== q)].slice(0, 15); save(); }
@@ -741,15 +768,20 @@ ${S.recP.length ? `<h2>${t('recentP')}</h2><div class="hs">${S.recP.map(perfCard
 ${S.recS.length ? `<h2>${t('recentS')}</h2><div class="${S.view === 'list' ? 'list' : 'grid'}">${S.recS.slice(0, 8).map(sceneCard).join('')}</div>` : ''}
 ${!S.recP.length && !S.recS.length && !S.hist.length ? `<p class="empty">${t('emptyHist')}</p>` : ''}`;
 }
+const POP_TAGS = ['Doggystyle','Blowjob','Riding','Reverse Cowgirl','Missionary','Facial','Prone Bone','Deepthroat','Cowgirl','Blond Hair'];
 function filtHTML() {
+  const yrs = []; for (let y = new Date().getFullYear(); y >= 2010; y--) yrs.push(String(y));
+  const opt = (v, l, cur) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`;
   return `<div class="sheet"><div class="seg">${['all','scenes','performers'].map(k => `<button data-act="type" data-k="${k}" class="${S.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
 ${panelHTML()}
-<div class="panel"><button class="ph0" data-act="adv"><span>${t('advanced')}</span><span>${R.adv ? '▴' : '▾'}</span></button>${R.adv ? `<div class="pbody"><div class="set"><span>${t('sort')}</span><select id="sort">${[['rel','rel'],['new','newest'],['old','oldest'],['az','az']].map(([v, k]) => `<option value="${v}" ${R.sort === v ? 'selected' : ''}>${t(k)}</option>`).join('')}</select></div>
-<div class="set"><span>${t('year')}</span><input id="fy" class="inp" inputmode="numeric" maxlength="4" style="width:100px" value="${esc(R.fy)}"></div>
-<div class="set"><span>${t('minRun')}</span><input id="fr" class="inp" inputmode="numeric" maxlength="3" style="width:100px" value="${esc(R.fr)}"></div></div>` : ''}</div></div>`;
+<div class="panel"><button class="ph0" data-act="adv"><span>${t('advanced')}</span><span>${R.adv ? '▴' : '▾'}</span></button>${R.adv ? `<div class="pbody"><div class="set"><span>${t('sort')}</span><select id="sort">${[['rel','rel'],['new','newest'],['old','oldest'],['long','longest'],['short','shortest'],['az','az']].map(([v, k]) => opt(v, t(k), R.sort)).join('')}</select></div>
+<div class="set"><span>${t('year')}</span><select id="fy">${opt('', t('all'), R.fy)}${yrs.map(y => opt(y, y, R.fy)).join('')}</select></div>
+<div class="set"><span>${t('duration')}</span><select id="fdur">${opt('', t('all'), R.fdur)}${[['lt30','durLt30'],['3060','dur3060'],['gt60','durGt60']].map(([v, k]) => opt(v, t(k), R.fdur)).join('')}</select></div>
+<div class="set"><span>${t('tag')}</span><select id="ftag">${opt('', t('all'), R.ftag)}${POP_TAGS.map(x => opt(x, x, R.ftag)).join('')}</select></div></div>` : ''}</div></div>`;
 }
 const TV = u => /\.(mp4|webm)(\?|$)/i.test(u || '');
-const filtersActive = () => S.type !== 'all' || R.sort !== 'rel' || S.sel.length > 0 || S.hideUnknown || S.libOnly || !!R.fy || !!R.fr;
+const filterCount = () => (S.type !== 'all') + (R.sort !== 'rel') + S.sel.length + !!S.hideUnknown + !!S.libOnly + !!R.fy + !!R.fdur + !!R.ftag;
+const filtersActive = () => filterCount() > 0;
 const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddopt" data-g="${g}" data-k="${k}"><span>${l}</span><span class="ck">✓</span></button>`;
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
 function searchV() {
@@ -758,11 +790,11 @@ function searchV() {
 <svg class="si" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
 <input id="q" class="inp sbar" type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('searchPh')}" value="${esc(R.q)}">
 <button class="clr" data-act="clear" aria-label="clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-<div class="fwrap"><button class="fbtn ${filtersActive() ? 'f-on' : ''}" data-act="dd" aria-label="filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><i class="dot"></i></button><div id="dd" class="dd">${ddHTML()}</div></div>
+<div class="fwrap"><button class="fbtn ${filtersActive() ? 'f-on' : ''}" data-act="dd" aria-label="filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><i class="fcount">${filterCount() || ''}</i></button><div id="dd" class="dd">${ddHTML()}</div></div>
 <button class="go" data-act="submit"><span>${t('submit')}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
 <div class="quickrow" role="group" aria-label="${t('studios')}">${CATALOG.map(c => `<button class="chip ${S.sel.includes(c.key) ? 'on' : ''}" data-act="quick" data-k="${c.key}" aria-pressed="${S.sel.includes(c.key)}">${S.sel.includes(c.key) ? '✓ ' : ''}${esc(c.name)}</button>`).join('')}</div>
 <div class="seg typeseg">${['all','scenes','performers'].map(k => `<button data-act="type" data-k="${k}" class="${S.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
-<div class="librow">${authChipHTML()}<button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button></div>
+<div class="librow">${authChipHTML()}<button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button><button class="chip randchip randbtn" data-act="random">${t('random')}</button></div>
 <div id="st" class="stl"></div><div id="fpan">${R.fo ? filtHTML() : ''}</div><div id="res"></div>`;
 }
 function stLine(act) {
@@ -786,7 +818,7 @@ function runSearch(fromState) {
   updateRes();
 }
 function updateRes() {
-  const dd = $('#dd'); const ddsig = S.type + '|' + R.sort; if (dd && dd.dataset.sig !== ddsig) { dd.dataset.sig = ddsig; dd.innerHTML = ddHTML(); } const fb = $('.fbtn'); if (fb) fb.classList.toggle('f-on', filtersActive()); syncSearchUI();
+  const dd = $('#dd'); const ddsig = S.type + '|' + R.sort; if (dd && dd.dataset.sig !== ddsig) { dd.dataset.sig = ddsig; dd.innerHTML = ddHTML(); } const fb = $('.fbtn'); if (fb) { fb.classList.toggle('f-on', filtersActive()); const fc = fb.querySelector('.fcount'); if (fc) fc.textContent = filterCount() || ''; } syncSearchUI();
   const el = $('#res'); if (!el) return;
   const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync();
   stLine(true);
@@ -903,7 +935,7 @@ function sceneV(s) {
   const link = (u, l, cls) => /^https?:\/\//.test(u) ? `<a class="btn ${cls}" style="text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${l}</a>` : '';
   return `<div class="cover">${im(s.bg || s.img)}</div><h2 class="ttl">${esc(s.title)}</h2>
 <div class="dim2">${esc([s.studio && s.studio.name, s.date].filter(Boolean).join('  /  '))}</div>
-<div class="row" style="margin:16px 0">${filesterBtn(s, 'big')}${copyBtn(s, 'big')}${link(s.url, t('source'), 'p')}${TV(s.trailer) ? '' : link(s.trailer, t('trailer'), '')}</div>
+<div class="row" style="margin:16px 0">${filesterBtn(s, 'big')}${copyBtn(s, 'big')}${FILESTER[s.id] ? `<button class="btn randbtn" data-act="random">${t('another')}</button>` : ''}${link(s.url, t('source'), 'p')}${TV(s.trailer) ? '' : link(s.trailer, t('trailer'), '')}</div>
 ${TV(s.trailer) ? `<video class="tv" controls playsinline preload="metadata" poster="${esc(s.bg || s.img)}" src="${esc(s.trailer)}"></video>` : ''}
 <div id="sdesc">${descHTML(s)}</div>
 ${s.studio ? `<div class="srow" data-act="${key ? 'studio' : ''}" data-k="${key || ''}">${s.studio.logo ? `<img class="logo" referrerpolicy="no-referrer" src="${esc(s.studio.logo)}" alt="">` : '<div class="logo"></div>'}<div style="flex:1"><b>${esc(s.studio.name)}</b></div>${key ? '<span class="meta">›</span>' : ''}</div>` : ''}
@@ -926,7 +958,7 @@ function studioV(key) {
   if (!ST.has(key)) { const f = new Feed((p, s) => fetchScenesLib({q:'', page:p, signal:s, keys:[key]}), () => updateST()); ST.set(key, f); f.next(); }
   return '<div id="stf"></div>';
 }
-function updateST() { const c = cur(); if (c.v !== 'studio') return; const f = ST.get(c.a), el = $('#stf'); if (el) { el.innerHTML = feedHTML(f, 'stf', f.items, sceneCard); watch(); } }
+function updateST() { const c = cur(); if (c.v !== 'studio') return; const f = ST.get(c.a), el = $('#stf'); if (el) { el.innerHTML = feedHTML(f, 'stf', visible(f.items), sceneCard); watch(); } }
 
 function settingsV() {
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(([a, b]) => `<option value="${a}" ${v === a ? 'selected' : ''}>${b}</option>`).join('')}</select>`;
@@ -959,7 +991,7 @@ document.addEventListener('click', e => {
     case 'authopen': openAuth(); break;
     case 'authout': authSignOut(); break;
     case 'dd': R.dd = !R.dd; $('#dd').classList.toggle('open', R.dd); break;
-    case 'ddopt': R.dd = false; $('#dd').classList.remove('open'); if (el.dataset.g === 'type') { S.type = k; save(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); runSearch(true); } else { R.sort = k; updateRes(); } break;
+    case 'ddopt': R.dd = false; $('#dd').classList.remove('open'); if (el.dataset.g === 'type') { S.type = k; save(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); runSearch(true); } else { R.sort = k; saveFilters(); updateRes(); } break;
     case 'clear': { const q = $('#q'); if (q) { q.value = ''; q.dispatchEvent(new Event('input', {bubbles:true})); q.focus(); } break; }
     case 'submit': { const q = $('#q'); if (!q) break; clearTimeout(deb); addHist(q.value.trim()); runSearch(); q.blur(); break; }
     case 'trretry': { const sc = SC.get(cur().a); if (sc) { delete TRE[sc.id]; descUpdate(); } break; }
@@ -968,7 +1000,8 @@ document.addEventListener('click', e => {
     case 'libonly': S.libOnly = !S.libOnly; save(); document.querySelectorAll('.libchip').forEach(x => { x.classList.toggle('on', S.libOnly); x.setAttribute('aria-pressed', String(!!S.libOnly)); x.textContent = (S.libOnly ? '✓ ' : '') + t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = S.libOnly; } onFilter(); break;
     case 'filters': R.dd = false; if ($('#dd')) $('#dd').classList.remove('open'); R.fo = !R.fo; $('#fpan').innerHTML = R.fo ? filtHTML() : ''; break;
     case 'filester': break;
-    case 'copylink': copyFilester(id, el); break; /* plain anchor: opens Filester in a new tab, no card navigation */
+    case 'copylink': copyFilester(id, el); break;
+    case 'random': randomFilm(); break; /* plain anchor: opens Filester in a new tab, no card navigation */
     case 'scene': { const s = SC.get(id); if (s) { pushRecent('S', s); addHist(R.q); go('scene', id); } break; }
     case 'perf': { const p = PF.get(id); if (p) pushRecent('P', {id:p.id, name:p.name, img:p.img}); addHist(R.q); go('perf', id); break; }
     case 'studio': go('studio', k); break;
@@ -978,7 +1011,7 @@ document.addEventListener('click', e => {
     case 'selall': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
     case 'vmg': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
     case 'selnone': S.sel = []; save(); refreshStudioUI(); onFilter(); break;
-    case 'resetf': S.sel = []; S.hideUnknown = false; S.libOnly = false; document.querySelectorAll('.libchip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.textContent = t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = false; } R.fy = ''; R.fr = ''; R.sort = 'rel'; save(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
+    case 'resetf': S.sel = []; S.hideUnknown = false; S.libOnly = false; document.querySelectorAll('.libchip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.textContent = t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = false; } R.fy = ''; R.fdur = ''; R.ftag = ''; R.sort = 'rel'; saveFilters(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
     case 'quick': S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); syncSearchUI(); refreshStudioUI(); onFilter(); break;
     case 'sttoggle': S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); render(); break;
     case 'hq': R.q = el.dataset.q; if (cur().v !== 'search') root('search'); else render(); $('#q').value = R.q; runSearch(true); break;
@@ -1003,9 +1036,10 @@ document.addEventListener('change', e => {
   if (el.classList.contains('cbst')) { const k = el.dataset.k; S.sel = el.checked ? [...new Set([...S.sel, k])] : S.sel.filter(x => x !== k); save(); document.querySelectorAll('.scount').forEach(x => x.textContent = S.sel.length); onFilter(); }
   else if (id === 'hu') { S.hideUnknown = el.checked; save(); onFilter(); }
   else if (id === 'libonly') { S.libOnly = el.checked; save(); document.querySelectorAll('.libchip').forEach(x => { x.classList.toggle('on', S.libOnly); x.setAttribute('aria-pressed', String(!!S.libOnly)); x.textContent = (S.libOnly ? '✓ ' : '') + t('libOnly'); }); onFilter(); }
-  else if (id === 'sort') { R.sort = el.value; updateRes(); }
-  else if (id === 'fy') { R.fy = el.value.trim(); updateRes(); }
-  else if (id === 'fr') { R.fr = el.value.trim(); updateRes(); }
+  else if (id === 'sort') { R.sort = el.value; saveFilters(); updateRes(); if (cur().v === 'studio') updateST(); if (cur().v === 'perf') updatePV(); }
+  else if (id === 'fy') { R.fy = el.value; saveFilters(); updateRes(); }
+  else if (id === 'fdur') { R.fdur = el.value; saveFilters(); updateRes(); }
+  else if (id === 'ftag') { R.ftag = el.value; saveFilters(); updateRes(); }
   else if (id === 's_lang') { S.lang = el.value; save(); render(); }
   else if (id === 's_theme') { S.theme = el.value; save(); render(); }
   else if (id === 's_type') { S.type = el.value; save(); }
