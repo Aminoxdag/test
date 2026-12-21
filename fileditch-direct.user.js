@@ -1,21 +1,30 @@
 // ==UserScript==
 // @name         Fileditch Direct Link Extractor
 // @namespace    aminoxdag.test
-// @version      1.0
+// @version      1.1
 // @description  Extracts the signed direct (alpha) link on Fileditch file pages: copy it or open in external player
+// @match        https://*.fileditchvids.st/*
 // @match        https://fileditchvids.st/*
+// @match        https://*.embedditch.st/*
 // @match        https://embedditch.st/*
+// @match        https://*.fileditchalbums.st/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
 (function () {
   'use strict';
+  function clean(url) {
+    return url.replace(/&amp;/g, '&').replace(/["'<>\\ ]+$/, '');
+  }
   function findDirect() {
     var links = document.querySelectorAll('a[href]');
     for (var i = 0; i < links.length; i++) {
       var h = links[i].href || '';
-      if (/^https:\/\/alpha\.[^/]+\/[A-Za-z0-9_-]+$/.test(h)) return h;
+      if (/alpha\./.test(h)) return clean(h);
     }
+    var html = (document.documentElement && document.documentElement.innerHTML) || '';
+    var m = html.match(/https:\/\/alpha\.[^"'\s<>]+/);
+    if (m) return clean(m[0]);
     return null;
   }
   function show(url) {
@@ -45,10 +54,26 @@
     });
     document.body.appendChild(bar);
   }
+  var done = false;
+  function check() {
+    if (done) return true;
+    var url = findDirect();
+    if (url) { done = true; show(url); return true; }
+    return false;
+  }
+  var observer = null;
+  if (window.MutationObserver && document.documentElement) {
+    observer = new MutationObserver(function () {
+      if (check() && observer) observer.disconnect();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
+  }
   var tries = 0;
   var t = setInterval(function () {
-    var url = findDirect();
-    if (url) { clearInterval(t); show(url); }
-    if (++tries > 40) clearInterval(t);
+    if (check() || ++tries > 60) {
+      clearInterval(t);
+      if (observer) observer.disconnect();
+    }
   }, 500);
+  check();
 })();
