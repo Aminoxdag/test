@@ -258,7 +258,7 @@ const CATALOG = [
 
 /* ================= i18n ================= */
 const T = {
-ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الفيلم.',translating:'جارٍ ترجمة الوصف...',tr_quota:'تم الوصول إلى حد الترجمة المجاني لهذا اليوم. حاول لاحقاً أو غيّر اللغة إلى English من الإعدادات.',tr_timeout:'انتهت مهلة خدمة الترجمة.',tr_net:'تعذر الاتصال بخدمة الترجمة.',tr_empty:'تعذرت ترجمة الوصف الآن.',tr_http:'خدمة الترجمة غير متاحة حالياً.',searching:'جاري البحث…',results:'نتيجة',tags:'الوسوم',director:'المخرج',cast:'الأداء',trailer:'العرض التشويقي',filester:'▶ المشاهدة على Filester',fileditch:'▶ المشاهدة على Fileditch',playHere:'▶ تشغيل هنا',openFd:'فتح على Fileditch',openFs:'فتح على Filester',playErr:'تعذر التشغيل هنا، جرّب الفتح الخارجي',playLoading:'جارٍ تحميل الفيديو…',close:'إغلاق',total:'مشهد',workedWith:'عملت مع',age:'العمر',gallery:'صور',years:'السنوات',home:'الرئيسية',search:'بحث',studios:'الاستوديوهات',favs:'المفضلة',settings:'الإعدادات',scenes:'المشاهد',performers:'الأداء',all:'الكل',
+ar:{submit:'إرسال',ok:'تم',noDesc:'لا يتوفر وصف لهذا الفيلم.',translating:'جارٍ ترجمة الوصف...',tr_quota:'تعذرت الترجمة الآن من كل الخدمات المجانية. حاول لاحقاً أو غيّر اللغة إلى English من الإعدادات.',tr_timeout:'انتهت مهلة خدمة الترجمة.',tr_net:'تعذر الاتصال بخدمة الترجمة.',tr_empty:'تعذرت ترجمة الوصف الآن.',tr_http:'خدمة الترجمة غير متاحة حالياً.',searching:'جاري البحث…',results:'نتيجة',tags:'الوسوم',director:'المخرج',cast:'الأداء',trailer:'العرض التشويقي',filester:'▶ المشاهدة على Filester',fileditch:'▶ المشاهدة على Fileditch',playHere:'▶ تشغيل هنا',openFd:'فتح على Fileditch',openFs:'فتح على Filester',playErr:'تعذر التشغيل هنا، جرّب الفتح الخارجي',playLoading:'جارٍ تحميل الفيديو…',close:'إغلاق',total:'مشهد',workedWith:'عملت مع',age:'العمر',gallery:'صور',years:'السنوات',home:'الرئيسية',search:'بحث',studios:'الاستوديوهات',favs:'المفضلة',settings:'الإعدادات',scenes:'المشاهد',performers:'الأداء',all:'الكل',
  searchPh:'بحث…',recentP:'شوهد مؤخراً: أسماء',recentS:'شوهد مؤخراً: مشاهد',quick:'استوديوهات سريعة',recentSearch:'عمليات البحث الأخيرة',
  clear:'مسح',noRes:'لا توجد نتائج.',selAll:'تحديد الكل',clearAll:'إلغاء الكل',vmg:'مجموعة Vixen',studioFind:'ابحث في الاستوديوهات',selected:'محدد',
  reset:'إعادة ضبط الفلاتر',hideUnk:'إخفاء المشاهد بدون استوديو',libOnly:'مكتبتي فقط',sort:'الترتيب (على النتائج المحمّلة)',rel:'الأكثر صلة',newest:'الأحدث',oldest:'الأقدم',az:'أ-ي / A-Z',
@@ -923,25 +923,41 @@ function trChunks(text) {
   if (c.trim()) out.push(c);
   return out.map(x => x.trim()).filter(Boolean);
 }
-async function trChunk(q) {
+async function trFetch(url) {
   const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 12000);
   try {
-    const r = await fetch('https://api.mymemory.translated.net/get?langpair=' + encodeURIComponent('en|ar') + '&q=' + encodeURIComponent(q), {signal:ctl.signal});
+    const r = await fetch(url, {signal:ctl.signal});
     if (r.status === 429) throw 'quota';
     if (!r.ok) throw 'http';
-    const d = await r.json(), x = String((d.responseData && d.responseData.translatedText) || '').trim();
-    if (d.quotaFinished || +d.responseStatus === 429 || /MYMEMORY WARNING/i.test(x)) throw 'quota';
-    if (+d.responseStatus !== 200 || !x || !/[\u0600-\u06FF]/.test(x) || x === q) throw 'empty';
-    return x;
+    return await r.json();
   } catch (e) { if (typeof e === 'string') throw e; throw ctl.signal.aborted ? 'timeout' : 'net'; }
   finally { clearTimeout(to); }
+}
+const trOk = (x, q) => { x = String(x || '').trim(); if (!x || !/[\u0600-\u06FF]/.test(x) || x === q) throw 'empty'; return x; };
+/* Free no-key providers, tried in order until one returns Arabic.
+   1) Google web endpoint (clients5, unofficial, CORS *) 2) MyMemory (free, ~5k chars/day/IP anonymous) 3) Google gtx (unofficial). */
+const TR_PROVIDERS = [
+  async q => { const d = await trFetch('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=ar&q=' + encodeURIComponent(q));
+    return trOk(Array.isArray(d) ? (Array.isArray(d[0]) ? d.map(p => p && p[0]).join('') : d[0]) : '', q); },
+  async q => { const d = await trFetch('https://api.mymemory.translated.net/get?langpair=' + encodeURIComponent('en|ar') + '&q=' + encodeURIComponent(q));
+    const x = String((d.responseData && d.responseData.translatedText) || '');
+    if (d.quotaFinished || +d.responseStatus === 429 || /MYMEMORY WARNING/i.test(x)) throw 'quota';
+    if (+d.responseStatus !== 200) throw 'empty';
+    return trOk(x, q); },
+  async q => { const d = await trFetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ar&dt=t&q=' + encodeURIComponent(q));
+    return trOk(Array.isArray(d) && Array.isArray(d[0]) ? d[0].map(p => p && p[0]).join('') : '', q); }
+];
+async function trChunk(q) {
+  let last = 'empty';
+  for (const p of TR_PROVIDERS) { try { return await p(q); } catch (e) { last = typeof e === 'string' ? e : 'net'; if (last === 'quota') continue; } }
+  throw last;
 }
 function translate(s) {
   const k = trKey(s); if (TRC.has(k)) return Promise.resolve(TRC.get(k)); if (TRP.has(k)) return TRP.get(k);
   const p = (async () => {
     const out = []; for (const c of trChunks(s.desc)) out.push(await trChunk(c));
     const txt = out.join(' ').trim(); if (!txt) throw 'empty';
-    TRC.set(k, txt); if (TRC.size > 80) TRC.delete(TRC.keys().next().value);
+    TRC.set(k, txt); if (TRC.size > 150) TRC.delete(TRC.keys().next().value);
     try { localStorage.setItem(TRK, JSON.stringify(Object.fromEntries(TRC))); } catch (e) {}
     return txt;
   })().finally(() => TRP.delete(k));
