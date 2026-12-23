@@ -963,7 +963,7 @@ function sceneV(s) {
   return `<div class="cover">${im(s.coverImgs && s.coverImgs.length ? s.coverImgs : (s.bg || s.img))}</div><h2 class="ttl">${esc(s.title)}</h2>
 <div class="dim2">${esc([s.studio && s.studio.name, s.date].filter(Boolean).join('  /  '))}</div>
 <div class="row" style="margin:16px 0">${fileditchBtn(s, 'big')}${filesterBtn(s, 'big')}${fileditchExtBtn(s, 'big')}${(FILESTER[s.id]||FILEDITCH[s.id]) ? `<button class="btn randbtn" data-act="random">${t('another')}</button>` : ''}${link(s.url, t('source'), 'p')}${TV(s.trailer) ? '' : link(s.trailer, t('trailer'), '')}</div>
-${TV(s.trailer) ? `<video class="tv" controls playsinline preload="metadata" poster="${esc(s.bg || s.img)}" src="${esc(s.trailer)}"></video>` : ''}
+${TV(s.trailer) ? `<video class="tv" controls playsinline preload="metadata" poster="${esc((s.coverImgs && s.coverImgs[0]) || s.bg || s.img)}" src="${esc(s.trailer)}" onerror="this.remove()"></video>` : ''}
 <div id="sdesc">${descHTML(s)}</div>
 ${s.studio ? `<div class="srow" data-act="${key ? 'studio' : ''}" data-k="${key || ''}">${s.studio.logo ? `<img class="logo" referrerpolicy="no-referrer" src="${esc(s.studio.logo)}" alt="">` : '<div class="logo"></div>'}<div style="flex:1"><b>${esc(s.studio.name)}</b></div>${key ? '<span class="meta">›</span>' : ''}</div>` : ''}
 ${s.perfs.length ? `<h2>${t('cast')}</h2><div class="pg">${s.perfs.map(p => perfCard(p)).join('')}</div>` : ''}
