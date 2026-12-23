@@ -251,7 +251,9 @@ const CATALOG = [
   {key:'deeper',name:'DEEPER',aliases:['deeper'],id:'3373'},
   {key:'slayed',name:'Slayed',aliases:['slayed'],id:'6103'},
   {key:'milfy',name:'Milfy',aliases:['milfy'],id:'20082'},
-  {key:'tabooheat',name:'Taboo Heat',aliases:['tabooheat','taboo heat'],id:'6046'}
+  {key:'tabooheat',name:'Taboo Heat',aliases:['tabooheat','taboo heat'],id:'6046'},
+  {key:'hussiepass',name:'Hussiepass',aliases:['hussiepass','hussie pass'],id:'2370'},
+  {key:'seehimfuck',name:'SeeHimFuck',aliases:['seehimfuck','see him fuck'],id:'3391'}
 ];
 
 /* ================= i18n ================= */
@@ -302,8 +304,8 @@ function seedSites() {
     const curIds = Array.isArray(cur.ids) ? cur.ids.map(String) : [];
     const ids = [...new Set([c.id, ...curIds])];
     const recs = (Array.isArray(cur.recs) && cur.recs.length) ? cur.recs : [{id:c.id, name:c.name, logo:'', url:'', parent_id:''}];
-    const kids = Array.isArray(cur.kids) ? cur.kids : [];
-    if (ids.length !== curIds.length || !cur.recs || !cur.recs.length || !Array.isArray(cur.kids)) changed = true;
+    const kids = (Array.isArray(cur.kids) ? cur.kids.map(String) : []).filter(id => !CATALOG.some(x => x.id === id));
+    if (ids.length !== curIds.length || !cur.recs || !cur.recs.length || !Array.isArray(cur.kids) || kids.length !== cur.kids.length) changed = true;
     S.sites[c.key] = {ids, kids, recs};
   }
   return changed;
@@ -516,7 +518,8 @@ async function resolveStudios(force) {
       const prev = S.sites[r.c.key] || {ids:[], kids:[], recs:[]};
       const apiIds = [...new Set(m.map(x => String(x.id)))];
       const ids = [...new Set([r.c.id, ...apiIds, ...(prev.ids || [])])];
-      const kids = [...new Set([...(prev.kids || []), ...all.filter(x => !ids.includes(String(x.id)) && x.parent_id != null && ids.includes(String(x.parent_id))).map(x => String(x.id))])];
+      const catalogIds = new Set(CATALOG.map(c => c.id));
+      const kids = [...new Set([...(prev.kids || []), ...all.filter(x => !ids.includes(String(x.id)) && x.parent_id != null && ids.includes(String(x.parent_id))).map(x => String(x.id))])].filter(id => !catalogIds.has(id));
       const recs = m.length ? m.map(x => ({id:String(x.id), name:x.name, logo:normUrl(x.logo) || normUrl(x.favicon), url:x.url || '', parent_id:x.parent_id != null ? String(x.parent_id) : ''})) : (prev.recs && prev.recs.length ? prev.recs : [{id:r.c.id, name:r.c.name, logo:'', url:'', parent_id:''}]);
       sites[r.c.key] = {ids, kids, recs};
     }
