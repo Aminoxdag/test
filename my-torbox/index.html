@@ -157,7 +157,7 @@ dialog::backdrop{background:rgba(0,0,0,.74)}
 <dialog id="addonBox"><div class="dh"><h2 id="aTitle" dir="auto"></h2><button type="button" data-close aria-label="إغلاق">✕</button></div><p id="aDesc" class="meta"></p><select id="episodes" aria-label="اختر الحلقة" hidden></select><div id="streams"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="../torbox-addons.js?v=20261227-4"></script>
+<script src="../torbox-addons.js?v=20261227-5"></script>
 <script>
 "use strict";
 const API="https://torbox-api.aminox-dag.workers.dev/v1/api",VAULT="tbx.vault",DEVICE_DB="tbx.device",DEVICE_STORE="vault",DEVICE_ENTRY="api-key",$=i=>document.getElementById(i);
@@ -172,7 +172,7 @@ async function deviceWrite(value){const db=await deviceDb();return new Promise((
 async function deviceRemove(){const db=await deviceDb();return new Promise((resolve,reject)=>{const tx=db.transaction(DEVICE_STORE,"readwrite");tx.objectStore(DEVICE_STORE).delete(DEVICE_ENTRY);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error)}})}
 async function saveRemembered(k){const ck=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]),iv=crypto.getRandomValues(new Uint8Array(12)),data=await crypto.subtle.encrypt({name:"AES-GCM",iv},ck,enc.encode(k));await deviceWrite({k:ck,i:b64(iv),d:b64(data)})}
 async function openRemembered(){const v=await deviceRead();if(!v)return "";try{return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:un(v.i)},v.k,un(v.d)))}catch{await deviceRemove();return ""}}
-async function autoUnlock(){if(!(store.get(VAULT)||store.get("torbox-vault-v1"))){try{await deviceRemove()}catch{};return}try{const saved=await openRemembered();if(saved){rememberOnDevice=true;key=saved;enter()}}catch{toast("تعذّر الفتح التلقائي؛ أدخل كلمة مرور الموقع.")}}
+async function autoUnlock(){if(!(store.get(VAULT)||store.get("torbox-vault-v1"))){try{await deviceRemove()}catch{};return}try{const saved=await openRemembered();if(saved){rememberOnDevice=true;key=saved;enter();if(window.TBX)TBX.syncPull().then(()=>TBX.mountAddonsPage(document))}}catch{toast("تعذّر الفتح التلقائي؛ أدخل كلمة مرور الموقع.")}}
 function toast(m){const t=$("toast");(document.querySelector("dialog[open]")||document.body).append(t);t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,3200)}
 function el(tag,props={},...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
 async function api(path,opt={}){
@@ -322,7 +322,7 @@ async function decryptVault(pw,v){return new TextDecoder().decode(await crypto.s
 async function serverEnter(pw,rem){
  await saveVault(pw,key);
  if(rem){try{await saveRemembered(key);rememberOnDevice=true}catch{rememberOnDevice=false}}
- enter()}
+ enter();if(window.TBX)TBX.syncPull().then(()=>TBX.mountAddonsPage(document))}
 $("serverToggle").onclick=()=>{const f=$("serverAuth");f.hidden=!f.hidden;
  if(!f.hidden){$("setup").hidden=true;$("unlock").hidden=true}else authMode()};
 $("serverAuth").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;

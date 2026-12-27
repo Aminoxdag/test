@@ -9,7 +9,7 @@
 const API = "https://torbox-api.aminox-dag.workers.dev/v1/api";
 const SB = "https://oudxovsweylsqzeymsfl.supabase.co", SBK = "sb_publishable_V7lGGayjkJAAZ_laJ8JEuw_17Kfjoun";
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},
   del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let addons = store.get("tbx.addons"); /* null = never set on this origin */
 let sbSession = store.get("tbx.sbSession");
@@ -54,20 +54,70 @@ async function sbToken() {
       headers: {apikey: SBK, "Content-Type": "application/json"},
       body: JSON.stringify({refresh_token: sbSession.refresh_token})});
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) { sbSession = null; store.del("tbx.sbSession"); return null; }
+    if (!r.ok || !j.access_token) { const fresh = store.get("tbx.sbSession");
+      if (fresh && fresh.refresh_token && fresh.refresh_token !== sbSession.refresh_token) { sbSession = fresh; return sbToken(); }
+      sbSession = null; store.del("tbx.sbSession"); return null; }
     sbSession = {refresh_token: j.refresh_token, user_id: j.user.id, email: j.user.email};
     store.set("tbx.sbSession", sbSession);
     return j.access_token;
   } catch (e) { return null; }
 }
-async function syncPush(token) {
+/* --- safe addon sync: union merge, never shrink except explicit delete ---
+   A failed/empty-looking server read must never be written back over the
+   account: every push re-reads the server list first and writes the union.
+   Only deleteAddon() may remove an entry (tombstone in tbx.addonsDeleted). */
+let addonsDeleted = store.get("tbx.addonsDeleted") || [];
+function slimManifest(m) {
+  if (!m || typeof m !== "object") return m;
+  const o = {};
+  for (const k of ["id","name","version","description","logo","background","types","resources","catalogs","idPrefixes","behaviorHints"])
+    if (m[k] !== undefined) o[k] = m[k];
+  return o;
+}
+function saveAddons() {
+  const slim = (addons || []).map(a => ({url: a.url, manifest: slimManifest(a.manifest)}));
+  if (store.set("tbx.addons", slim)) return true;
+  const mini = slim.map(a => ({url: a.url, manifest: {id: a.manifest.id, name: a.manifest.name,
+    version: a.manifest.version, types: a.manifest.types, resources: a.manifest.resources,
+    catalogs: a.manifest.catalogs, idPrefixes: a.manifest.idPrefixes}}));
+  return store.set("tbx.addons", mini);
+}
+function unionAddons(server, local) {
+  const by = new Map();
+  for (const a of [...(server || []), ...(local || [])]) {
+    if (!a || !a.url || addonsDeleted.includes(a.url)) continue;
+    const prev = by.get(a.url);
+    by.set(a.url, prev ? {...prev, ...a, manifest: a.manifest || prev.manifest} : a);
+  }
+  return [...by.values()];
+}
+async function readServerAddons(token) {
+  const r = await fetch(SB + "/rest/v1/torbox_vaults?select=addons&user_id=eq." + sbSession.user_id,
+    {headers: {apikey: SBK, Authorization: "Bearer " + token}});
+  if (!r.ok) throw Error("HTTP " + r.status);
+  const rows = await r.json();
+  if (!Array.isArray(rows)) throw Error("bad rows");
+  if (!rows.length) return null; /* no vault row yet */
+  return Array.isArray(rows[0].addons) ? rows[0].addons : [];
+}
+async function syncPush(token, opts) {
   token = token || await sbToken();
-  if (!token || !sbSession) return;
+  if (!token || !sbSession) return false;
   try {
-    await fetch(SB + "/rest/v1/torbox_vaults?user_id=eq." + sbSession.user_id, {method: "PATCH",
+    const server = await readServerAddons(token);
+    if (server === null) return false;
+    let merged = unionAddons(server, addons || []);
+    if (opts && opts.deletedUrl) merged = merged.filter(a => a.url !== opts.deletedUrl);
+    addons = merged; saveAddons();
+    const r = await fetch(SB + "/rest/v1/torbox_vaults?user_id=eq." + sbSession.user_id, {method: "PATCH",
       headers: {apikey: SBK, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=minimal"},
-      body: JSON.stringify({addons: addons || [], updated_at: new Date().toISOString()})});
-  } catch (e) {}
+      body: JSON.stringify({addons: merged, updated_at: new Date().toISOString()})});
+    if (!r.ok) throw Error("HTTP " + r.status);
+    return true;
+  } catch (e) {
+    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة ولن تُكتب فوق حسابك.");
+    return false;
+  }
 }
 async function syncPull() {
   const token = await sbToken();
@@ -76,16 +126,11 @@ async function syncPull() {
     return;
   }
   try {
-    const r = await fetch(SB + "/rest/v1/torbox_vaults?select=addons&user_id=eq." + sbSession.user_id,
-      {headers: {apikey: SBK, Authorization: "Bearer " + token}});
-    const rows = await r.json().catch(() => []);
-    const server = (rows[0] && rows[0].addons) || [];
-    if (server.length) {
-      const merged = [...server];
-      for (const a of addons || []) if (!merged.some(x => x.url === a.url)) merged.push(a);
-      addons = merged; store.set("tbx.addons", addons);
-      if (merged.length !== server.length) await syncPush(token);
-    } else if ((addons || []).length) await syncPush(token);
+    const server = await readServerAddons(token);
+    if (server === null) { setSync("إضافاتك محفوظة على هذا الجهاز."); return; }
+    const merged = unionAddons(server, addons || []);
+    addons = merged; saveAddons();
+    if (merged.some(a => !server.some(x => x.url === a.url))) await syncPush(token);
     setSync("إضافاتك محفوظة في حسابك الخادمي (" + (sbSession.email || "") + ") وتتزامن تلقائيًا.");
   } catch (e) {
     setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة.");
@@ -99,9 +144,11 @@ async function installAddon(url, quiet) {
   if (!/manifest\.json($|\?)/.test(url)) url = url.replace(/\/?$/, "/manifest.json");
   const m = await fetchJSON(url);
   if (!m || !m.name || !m.resources) throw Error("هذا الرابط ليس إضافة Stremio صالحة");
+  addonsDeleted = addonsDeleted.filter(u => u !== url);
+  store.set("tbx.addonsDeleted", addonsDeleted);
   addons = (addons || []).filter(a => a.url !== url);
   addons.push({url, manifest: m});
-  store.set("tbx.addons", addons);
+  saveAddons();
   scanCache.clear(); searchCache.clear();
   await syncPush();
   if (!quiet) toast("تم تثبيت " + m.name);
@@ -115,15 +162,19 @@ async function updateAddons(manual) {
       if (JSON.stringify(m) !== JSON.stringify(a.manifest)) { a.manifest = m; changed++; }
     } catch (e) {}
   }
-  if (changed) { store.set("tbx.addons", addons); scanCache.clear(); searchCache.clear(); await syncPush(); }
+  if (changed) { saveAddons(); scanCache.clear(); searchCache.clear(); await syncPush(); }
   if (manual) toast(changed ? "تم تحديث " + changed + " إضافة" : "إضافاتك محدّثة");
   return changed;
 }
 async function deleteAddon(a) {
-  addons = (addons || []).filter(x => x !== a);
-  store.set("tbx.addons", addons);
+  if (!addonsDeleted.includes(a.url)) {
+    addonsDeleted.push(a.url);
+    store.set("tbx.addonsDeleted", addonsDeleted);
+  }
+  addons = (addons || []).filter(x => x !== a && x.url !== a.url);
+  saveAddons();
   scanCache.clear(); searchCache.clear();
-  await syncPush();
+  await syncPush(null, {deletedUrl: a.url});
 }
 
 /* ---------- catalogs & search ---------- */
@@ -559,8 +610,8 @@ function init(opts) {
 }
 
 window.TBX = {
-  init, toast, searchInto, searchAddons, renderRows, renderInstalled,
-  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons,
+  init, toast, searchInto, searchAddons, renderRows, renderInstalled, syncPull,
+  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons, deleteAddon,
   get addons() { return addons || []; },
   get syncText() { return syncText; }
 };
