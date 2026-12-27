@@ -495,25 +495,25 @@ const CSS = `
 .tbx-danger{color:#e9dcc9}
 .tbx-input{width:100%;min-height:54px;padding:0 16px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;font:inherit;outline:0}
 .tbx-input:focus{border-color:#f4efe6}
-.tbx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px}
-@media(min-width:640px){.tbx-grid{grid-template-columns:repeat(4,1fr)}}
-@media(min-width:960px){.tbx-grid{grid-template-columns:repeat(6,1fr)}}
-.tbx-card{background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:18px;padding:0;overflow:hidden;text-align:start;cursor:pointer;color:#f4efe6;font:inherit;display:flex;flex-direction:column;min-width:0;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s}
+.tbx-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:640px){.tbx-grid{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:960px){.tbx-grid{grid-template-columns:repeat(4,1fr)}}
+.tbx-card{position:relative;background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:22px;padding:0;overflow:hidden;text-align:start;cursor:pointer;color:#f4efe6;font:inherit;display:flex;flex-direction:column;min-width:0;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s}
 @media(hover:hover){.tbx-card:hover{border-color:rgba(244,239,230,.38);transform:translateY(-3px)}}
-.tbx-badge{position:absolute;z-index:2;display:inline-flex;align-items:center;min-height:25px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;background:rgba(5,5,5,.78);color:#f4efe6;border:1px solid rgba(244,239,230,.34)}
-.tbx-badge-k4{top:8px;inset-inline-start:8px;background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
-.tbx-badge-type{bottom:8px;inset-inline-start:8px}
+.tbx-badge{position:absolute;z-index:2;display:inline-flex;align-items:center;min-height:28px;padding:3px 11px;border-radius:999px;font-size:11px;font-weight:900;background:rgba(5,5,5,.78);color:#f4efe6;border:1px solid rgba(244,239,230,.34)}
+.tbx-badge-k4{top:10px;inset-inline-start:10px;background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
+.tbx-badge-type{top:10px;inset-inline-end:10px}
 .tbx-card:active{transform:scale(.99)}
 .tbx-poster{position:relative;display:block;aspect-ratio:2/3;background:#1f1f1d;overflow:hidden}
 .tbx-poster img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1}
 .tbx-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#948d83}
-.tbx-ct{font-weight:750;font-size:14px;line-height:1.4;padding:8px 10px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.tbx-cm{color:#a8a29a;font-size:12.5px;padding:2px 10px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbx-ct{position:absolute;inset-inline:0;bottom:0;z-index:2;font-weight:750;font-size:13.5px;line-height:1.35;padding:44px 12px 30px;color:#f7f2e9;background:linear-gradient(to top,rgba(0,0,0,.86) 34%,rgba(0,0,0,.45) 68%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.8)}
+.tbx-cm{position:absolute;inset-inline:0;bottom:0;z-index:2;color:#d8d2c6;font-size:12px;padding:0 12px 11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 6px rgba(0,0,0,.8)}
 .tbx-rowh{font-size:17px;font-weight:800;margin:24px 0 12px}
 .tbx-scroller{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .tbx-scroller::-webkit-scrollbar{display:none}
-.tbx-scroller .tbx-card{flex:0 0 128px}
-@media(min-width:640px){.tbx-scroller .tbx-card{flex-basis:150px}}
+.tbx-scroller .tbx-card{flex:0 0 168px}
+@media(min-width:640px){.tbx-scroller .tbx-card{flex-basis:190px}}
 .tbx-addonrow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:16px;padding:12px 14px;margin-top:10px}
 .tbx-addoninfo{min-width:0}.tbx-addoninfo b{display:block;overflow-wrap:anywhere}
 .tbx-addoninfo small{color:#a8a29a;display:block;margin-top:2px}

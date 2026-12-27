@@ -112,11 +112,11 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none}
 h2{font-size:19px;font-weight:800;margin:28px 0 14px;display:flex;align-items:center;gap:12px}
 h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 /* ---------- cards ---------- */
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 @media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr);gap:14px}}
 @media(min-width:960px){.grid{grid-template-columns:repeat(4,1fr);gap:16px}}
 @media(min-width:1180px){.grid{grid-template-columns:repeat(4,1fr);gap:18px}}
-.card{cursor:pointer;min-width:0;background:var(--s1);border:1px solid var(--bd);border-radius:18px;padding:0;overflow:hidden;content-visibility:auto;contain-intrinsic-size:auto 445px;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s,box-shadow .2s}
+.card{cursor:pointer;min-width:0;background:var(--s1);border:1px solid var(--bd);border-radius:22px;padding:0;overflow:hidden;content-visibility:auto;contain-intrinsic-size:auto 400px;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s,box-shadow .2s}
 @media(hover:hover){.card:hover{border-color:rgba(244,239,230,.38);transform:translateY(-3px);box-shadow:0 22px 38px -16px rgba(0,0,0,.95)}}
 .card:active{transform:scale(.99)}
 .cb{padding:0 12px 14px}
@@ -124,12 +124,13 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .card .meta{margin:0 2px;font-size:12px;font-weight:650;color:#c9c1b4;display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;line-height:1.45}
 .card .meta .mst,.card .meta .myd{white-space:nowrap;flex:none}
 .pf{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 2px 0}
+.card .im{aspect-ratio:2/3}
 .im{position:relative;aspect-ratio:3/2;background:var(--s3);overflow:hidden;border-radius:0}
 .im img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1;color:transparent;font-size:0}
 .im::after{content:attr(data-initial);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--s3);color:#948d83;font-size:34px;font-weight:800}
 .iw{position:relative}
 .dur{position:absolute;inset-block-end:8px;inset-inline-end:8px;padding:3px 9px;border-radius:999px;font-size:11.5px;font-weight:800;color:#f4efe6;background:rgba(5,5,5,.78);border:1px solid rgba(244,239,230,.22);z-index:2}
-.cardfav{position:absolute;top:8px;inset-inline-start:8px;width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#f7f2e9;background:rgba(5,5,5,.66);border:1px solid rgba(244,239,230,.3);z-index:3}
+.cardfav{position:relative;flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#f7f2e9;background:rgba(5,5,5,.66);border:1px solid rgba(244,239,230,.3);z-index:3}
 .cardfav svg{width:21px;height:21px}
 .cardfav.on{color:#f4efe6}.cardfav.on svg{fill:currentColor}
 .filester-btn{display:flex;align-items:center;justify-content:center;gap:4px;min-height:50px;margin-top:12px;padding:0 6px;border-radius:14px;background:var(--s2);color:var(--tx);border:1.5px solid rgba(244,239,230,.34);text-decoration:none;font-size:13px;font-weight:850;white-space:nowrap;overflow:hidden;transition:background .15s,border-color .15s,transform .1s}
@@ -145,30 +146,32 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .fstack .frow{margin-top:0}
 #toast{position:fixed;inset-inline:0;bottom:96px;margin:auto;width:fit-content;max-width:90vw;padding:12px 20px;border-radius:14px;background:#f4efe6;color:#0a0a0a;font-weight:800;font-size:15px;z-index:200;opacity:0;pointer-events:none;transition:opacity .2s;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #toast.on{opacity:1}
-.list{display:flex;flex-direction:column;gap:12px}
-.list .card{display:flex;gap:0;contain-intrinsic-size:auto 190px}
-.list .iw{width:220px;flex:none}
-.list .cb{flex:1;min-width:0;padding:12px 14px}
-.list h3{margin-top:2px;min-height:0}
-.list .cbadges{margin-top:0}
-@media(max-width:560px){.list .iw{width:168px}}
+.list{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+@media(min-width:640px){.list{grid-template-columns:repeat(3,1fr)}}
+@media(min-width:960px){.list{grid-template-columns:repeat(4,1fr)}}
 .hs{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .hs::-webkit-scrollbar{display:none}
-.pc{width:150px;flex:none;cursor:pointer;background:var(--s1);border:1px solid var(--bd);border-radius:18px;padding:0;overflow:hidden;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s}
+.pc{width:160px;flex:none;cursor:pointer;background:var(--s1);border:1px solid var(--bd);border-radius:22px;padding:0;overflow:hidden;box-shadow:0 14px 30px -18px rgba(0,0,0,.9);transition:border-color .2s,transform .2s}
 @media(hover:hover){.pc:hover{border-color:rgba(244,239,230,.38);transform:translateY(-3px)}}
 .pc small{display:block;padding:0 8px 12px;margin-top:-8px;font-size:12px;color:var(--mut);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pc .im{aspect-ratio:3/4;border-radius:0}
+.pc .im{aspect-ratio:2/3;border-radius:0}
 .pc p{margin:0;padding:11px 8px 12px;font-size:14.5px;font-weight:650;line-height:1.35;text-align:center}
-.pg{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.pg{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
 .pg .pc{width:auto}
 @media(min-width:560px){.pg{grid-template-columns:repeat(3,1fr);gap:12px}}
 @media(min-width:820px){.pg{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1100px){.pg{grid-template-columns:repeat(5,1fr)}}
 /* availability + version badges on cards (real links only) */
-.cbadges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 2px 0}
-.cbadges .vbadge{justify-content:center;text-align:center;min-height:30px;padding:3px 2px;font-size:11.5px;border-radius:11px;min-width:0}
-.cbadges .vbadge:only-child,.cbadges .vbadge:last-child:nth-child(3){grid-column:1/-1}
-.list .cbadges{grid-template-columns:repeat(2,minmax(0,160px))}
+.obadge{position:absolute;top:10px;z-index:3;display:inline-flex;align-items:center;min-height:28px;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:900;line-height:1.2;white-space:nowrap;background:rgba(5,5,5,.72);color:#f7f2e9;border:1px solid rgba(247,242,233,.4);backdrop-filter:blur(3px)}
+.obadge.avail{inset-inline-start:10px}
+.obadge.none{color:#cfc8ba;border-style:dashed}
+.obadge.k4o{inset-inline-end:10px;background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9;letter-spacing:.02em}
+.cardfoot{position:absolute;inset-inline:0;bottom:0;z-index:3;padding:44px 12px 12px;background:linear-gradient(to top,rgba(0,0,0,.86) 34%,rgba(0,0,0,.45) 68%,transparent);pointer-events:none}
+.cardfoot h3{display:block;margin:0 2px 9px;font-size:13.5px;line-height:1.35;font-weight:750;color:#f7f2e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.8);min-height:0}
+.cardrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cardrow .cardfav{pointer-events:auto}
+.playpill{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;background:#f7f2e9;color:#0a0a0a;font-size:14.5px;font-weight:900;white-space:nowrap;text-decoration:none;box-shadow:0 6px 18px -6px rgba(0,0,0,.7);transition:transform .1s}
+.playpill:active{transform:scale(.97)}
 .vbadge{display:inline-flex;align-items:center;min-height:25px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;line-height:1.25;background:var(--s2);color:#f4efe6;border:1px solid rgba(244,239,230,.34);white-space:nowrap}
 .vbadge.have{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
 .vbadge.k4b{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9;letter-spacing:.02em}
@@ -260,7 +263,7 @@ i.sk{height:13px;border-radius:7px;margin:9px 2px}i.sk.s{width:55%}
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261227-3"></script>
+<script src="torbox-addons.js?v=20261227-4"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -710,11 +713,10 @@ async function randomFilm() {
   } catch (e) { showToast(t('randErr')); }
   finally { randBusy = false; document.querySelectorAll('.randbtn').forEach(b => { b.disabled = false; if (b.dataset.old) b.textContent = b.dataset.old; }); }
 }
-const sceneCard = s => `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button></div><div class="cb"><div class="cbadges">${availBadges(s)}</div><h3>${esc(s.title)}</h3>
-<div class="meta">${s.studio && s.studio.name ? `<span class="mst">${esc(s.studio.name)}</span>` : ''}${s.year || s.mins ? `<span class="myd">${[s.year, s.mins ? `${s.mins} ${t('min')}` : ''].filter(Boolean).join(' • ')}</span>` : ''}</div>
-${s.perfs.length ? `<div class="pf">${esc(s.perfs.slice(0, 3).map(p => p.name).join(SEP()))}</div>` : ''}${filesterRow(s)}</div></article>`;
+const cardPill = s => FILEDITCH[s.id] ? `<button class="playpill" data-act="playhere" data-id="${esc(s.id)}">▶ ${S.lang === 'ar' ? 'تشغيل هنا' : 'Play here'}</button>` : FILESTER[s.id] ? `<a class="playpill" data-act="filester" href="https://filester.me/d/${esc(FILESTER[s.id])}" target="_blank" rel="noopener noreferrer">Filester ↗</a>` : FILESTER4K[s.id] ? `<a class="playpill" data-act="filester4k" href="https://filester.me/d/${esc(FILESTER4K[s.id])}" target="_blank" rel="noopener noreferrer">Filester 4K ↗</a>` : '';
+const sceneCard = s => { const ar = S.lang === 'ar'; const have = !!(FILESTER[s.id] || FILEDITCH[s.id] || FILESTER4K[s.id]); return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge avail${have ? '' : ' none'}">${have ? `✓ ${ar ? 'موجود' : 'Available'}` : (ar ? 'غير موجود' : 'Not available')}</span>${FILESTER4K[s.id] ? '<span class="obadge k4o">4K</span>' : ''}<div class="cardfoot"><h3>${esc(s.title)}</h3><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`; };
 const perfCard = p => { const pf = PF.get(p.id) || {}; const imgs = (p.imgs && p.imgs.length) ? p.imgs : ((pf.imgs && pf.imgs.length) ? pf.imgs : (p.img || pf.img || '')); const al = (pf.aliases || p.aliases || []).find(a => a && a !== p.name); return `<div class="pc" data-act="perf" data-id="${esc(p.id)}">${im(imgs, 'pi', p.name, true)}<p>${esc(p.name)}</p>${al ? `<small>${esc(al)}</small>` : ''}</div>`; };
-const skel = n => `<div class="${S.view === 'list' ? 'list' : 'grid'}">${'<div class="card"><div class="iw"><div class="im sk"></div></div><div class="cb"><i class="sk"></i><i class="sk s"></i></div></div>'.repeat(n)}</div>`;
+const skel = n => `<div class="${S.view === 'list' ? 'list' : 'grid'}">${'<div class="card"><div class="iw"><div class="im sk"></div></div></div>'.repeat(n)}</div>`;
 const errBox = (e, name) => `<div class="err"><span>${esc(errMsg(e))}</span><button class="btn" data-act="retry" data-f="${name}">${t('retry')}</button></div>`;
 
 function feedHTML(f, name, items, fn, wrap, empty) {
