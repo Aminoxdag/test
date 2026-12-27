@@ -1,28 +1,28 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050506"><meta name="referrer" content="no-referrer"><title>مكتبة TorBox — حسابي</title><style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:#050506;color:#f4f4f6;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;color-scheme:dark}
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#050505"><meta name="referrer" content="no-referrer"><title>مكتبة TorBox — حسابي</title><style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:#050505;color:#f4efe6;font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif;color-scheme:dark}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0}
 .wrap{max-width:1180px;margin:auto;padding:18px 14px 120px}
 @media(min-width:760px){.wrap{padding:26px 24px 120px}}
-#auth{max-width:480px;margin:4vh auto 0;background:#101013;border:1px solid #292932;border-radius:22px;padding:26px 22px}
+#auth{max-width:480px;margin:4vh auto 0;background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:22px;padding:26px 22px}
 #auth .logo{width:64px;height:64px;border-radius:18px;display:block;margin-bottom:14px}
-.eyebrow{color:#f5c518;font-size:12.5px;font-weight:800;letter-spacing:.08em}
+.eyebrow{color:#f4efe6;font-size:12.5px;font-weight:800;letter-spacing:.08em}
 h1{font-size:28px;font-weight:850;margin:6px 0}
 h2{font-size:19px;font-weight:800;margin:28px 0 14px;display:flex;align-items:center;gap:12px}
-h2::after{content:"";flex:1;height:1px;background:#292932}
-p{color:#a3a3ad;line-height:1.7}
+h2::after{content:"";flex:1;height:1px;background:rgba(244,239,230,.14)}
+p{color:#a8a29a;line-height:1.7}
 label{display:block;font-weight:700;margin:14px 0 0}
-input[type=email],input[type=password],input[type=search],input[type=url],textarea,select{width:100%;min-height:54px;padding:0 16px;margin-top:8px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;outline:0}
-input:focus,textarea:focus,select:focus{border-color:#f5c518}
+input[type=email],input[type=password],input[type=search],input[type=url],textarea,select{width:100%;min-height:54px;padding:0 16px;margin-top:8px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;outline:0}
+input:focus,textarea:focus,select:focus{border-color:#f4efe6}
 textarea{padding:12px 16px}
 .check{display:flex;align-items:center;gap:12px;min-height:52px;cursor:pointer}
-.check input{width:24px;height:24px;accent-color:#f5c518;flex:none}
-.remember-note{display:block;color:#a3a3ad;font-size:12.5px;line-height:1.7;margin-top:6px}
-button.pri,.pri{min-height:56px;padding:0 24px;border-radius:14px;background:#f5c518;border:1px solid #f5c518;color:#141005;font-weight:900;display:inline-flex;align-items:center;justify-content:center}
-#auth form button,#serverToggle,#demo{width:100%;margin-top:14px;min-height:56px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font-weight:800}
-#auth form button.pri{background:#f5c518;color:#141005;border-color:#f5c518}
-#authErr{color:#f0b3aa;font-weight:700;min-height:24px}
+.check input{width:24px;height:24px;accent-color:#f4efe6;flex:none}
+.remember-note{display:block;color:#a8a29a;font-size:12.5px;line-height:1.7;margin-top:6px}
+button.pri,.pri{min-height:56px;padding:0 24px;border-radius:14px;background:#f7f2e9;border:1px solid #f7f2e9;color:#0a0a0a;font-weight:900;display:inline-flex;align-items:center;justify-content:center}
+#auth form button,#serverToggle,#demo{width:100%;margin-top:14px;min-height:56px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;font-weight:800}
+#auth form button.pri{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
+#authErr{color:#e9dcc9;font-weight:700;min-height:24px}
 header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 #stats{margin:2px 0 0}
 .section-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
@@ -30,57 +30,57 @@ header{display:flex;justify-content:space-between;align-items:flex-start;gap:12p
 .section-hint,.section-heading p{font-size:12.5px;margin:0}
 #flow{display:flex;gap:12px;overflow-x:auto;padding:14px 2px 10px;scrollbar-width:none}
 #flow::-webkit-scrollbar{display:none}
-.poster{position:relative;flex:0 0 150px;aspect-ratio:2/3;border-radius:18px;border:1px solid #292932;background:linear-gradient(160deg,hsl(var(--h,45) 45% 22%),#101013 75%);color:#f4f4f6;padding:14px;text-align:start;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden}
-.poster::before{content:attr(data-l);position:absolute;top:8px;inset-inline-start:14px;font-size:52px;font-weight:900;color:rgba(255,255,255,.14)}
+.poster{position:relative;flex:0 0 150px;aspect-ratio:2/3;border-radius:18px;border:1px solid rgba(244,239,230,.14);background:linear-gradient(160deg,#26241f,#111110 75%);color:#f4efe6;padding:14px;text-align:start;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;overflow:hidden}
+.poster::before{content:attr(data-l);position:absolute;top:8px;inset-inline-start:14px;font-size:52px;font-weight:900;color:rgba(244,239,230,.14)}
 .poster b{font-size:14.5px;line-height:1.45;overflow-wrap:anywhere}
-.poster small{color:#c9c9d1}
+.poster small{color:#c9c1b4}
 .poster:disabled{opacity:.75}
-.air-badge{position:absolute;top:10px;inset-inline-end:10px;background:#f5c518;color:#141005;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:900}
+.air-badge{position:absolute;top:10px;inset-inline-end:10px;background:#f7f2e9;color:#0a0a0a;border-radius:999px;padding:2px 10px;font-size:11.5px;font-weight:900}
 .ring{position:absolute;top:10px;inset-inline-end:10px;background:rgba(0,0,0,.7);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800}
-#now{background:#101013;border:1px solid #292932;border-radius:18px;padding:16px;margin-top:6px}
+#now{background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:18px;padding:16px;margin-top:6px}
 #now:empty{display:none}
 #now h2{margin:0 0 4px}#now h2::after{display:none}
-.track{display:block;height:6px;border-radius:99px;background:#292932;margin:10px 0;overflow:hidden}
-.track i{display:block;height:100%;background:#f5c518}
+.track{display:block;height:6px;border-radius:99px;background:rgba(244,239,230,.14);margin:10px 0;overflow:hidden}
+.track i{display:block;height:100%;background:#f7f2e9}
 .bar{display:grid;gap:10px;margin:14px 0}
 @media(min-width:700px){.bar{grid-template-columns:1fr 200px}.bar .chips{grid-column:1/-1}}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
-.chips button{min-height:48px;padding:0 18px;border-radius:999px;border:1px solid #292932;background:#101013;color:#f4f4f6;font-weight:800}
-.chips button[aria-pressed="true"]{background:#f5c518;border-color:#f5c518;color:#141005}
+.chips button{min-height:48px;padding:0 18px;border-radius:999px;border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;font-weight:800}
+.chips button[aria-pressed="true"]{background:#f7f2e9;border-color:#f4efe6;color:#0a0a0a}
 #list{display:grid;grid-template-columns:repeat(2,1fr);gap:14px 10px}
 @media(min-width:640px){#list{grid-template-columns:repeat(3,1fr)}}
 @media(min-width:960px){#list{grid-template-columns:repeat(4,1fr)}}
 #list article{display:flex;flex-direction:column;gap:8px;min-width:0}
 #list .poster{flex:none;width:100%}
-#list .meta{display:flex;justify-content:space-between;gap:8px;color:#a3a3ad;font-size:12.5px}
-.lock{min-height:48px;border-radius:12px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font-weight:800}
-.sk{min-height:220px;border-radius:18px;background:linear-gradient(90deg,#17171c,#212129,#17171c);background-size:200% 100%;animation:sh 1.2s infinite linear}
+#list .meta{display:flex;justify-content:space-between;gap:8px;color:#a8a29a;font-size:12.5px}
+.lock{min-height:48px;border-radius:12px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;font-weight:800}
+.sk{min-height:220px;border-radius:18px;background:linear-gradient(90deg,#171716,#1f1f1d,#171716);background-size:200% 100%;animation:sh 1.2s infinite linear}
 @keyframes sh{to{background-position:-200% 0}}
-.note{color:#a3a3ad;line-height:1.7}
-details{background:#101013;border:1px solid #292932;border-radius:18px;padding:16px;margin-top:26px}
+.note{color:#a8a29a;line-height:1.7}
+details{background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:18px;padding:16px;margin-top:26px}
 summary{font-weight:800;min-height:48px;display:flex;align-items:center;cursor:pointer}
-.bad{display:block;width:100%;min-height:52px;margin-top:10px;border-radius:14px;border:1px solid #5a2a22;background:rgba(224,101,90,.09);color:#f0b3aa;font-weight:800}
-#dock{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(9,9,11,.97);border-top:1px solid #292932}
-@media(min-width:760px){#dock{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:min(640px,calc(100% - 32px));border:1px solid #292932;border-radius:22px}}
-#dock button{min-height:56px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font-weight:800}
-#dock button.pri{background:#f5c518;color:#141005;border-color:#f5c518}
-dialog{border:1px solid #292932;background:#101013;color:#f4f4f6;border-radius:22px;max-width:min(640px,94vw);width:100%;max-height:88svh;overflow:auto;padding:18px}
+.bad{display:block;width:100%;min-height:52px;margin-top:10px;border-radius:14px;border:1px solid rgba(244,239,230,.28);background:rgba(244,239,230,.09);color:#e9dcc9;font-weight:800}
+#dock{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));background:rgba(8,8,7,.97);border-top:1px solid rgba(244,239,230,.14)}
+@media(min-width:760px){#dock{left:50%;right:auto;transform:translateX(-50%);bottom:16px;width:min(640px,calc(100% - 32px));border:1px solid rgba(244,239,230,.14);border-radius:22px}}
+#dock button{min-height:56px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;font-weight:800}
+#dock button.pri{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
+dialog{border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;border-radius:22px;max-width:min(640px,94vw);width:100%;max-height:88svh;overflow:auto;padding:18px}
 dialog::backdrop{background:rgba(0,0,0,.74)}
 .dh{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .dh h2{margin:0}.dh h2::after{display:none}
-.dh button{width:48px;height:48px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;flex:none}
+.dh button{width:48px;height:48px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;flex:none}
 #video{width:100%;aspect-ratio:16/9;background:#000;border-radius:14px;margin-top:12px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-.row button{flex:1;min-height:56px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font-weight:900}
-.row button.pri{background:#f5c518;color:#141005;border-color:#f5c518}
-#toast{position:fixed;inset-inline:16px;bottom:104px;margin:auto;width:fit-content;max-width:92vw;z-index:210;background:#f4f4f6;color:#0a0a0c;border-radius:14px;padding:13px 20px;text-align:center;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-.backlink{display:inline-flex;align-items:center;min-height:52px;padding:0 18px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;text-decoration:none;font-weight:800;margin-bottom:14px}
-.addonspanel{background:#101013;border:1px solid #292932;border-radius:18px;padding:6px 16px 16px;margin-top:26px}
+.row button{flex:1;min-height:56px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;font-weight:900}
+.row button.pri{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
+#toast{position:fixed;inset-inline:16px;bottom:104px;margin:auto;width:fit-content;max-width:92vw;z-index:210;background:#f4efe6;color:#0a0a0a;border-radius:14px;padding:13px 20px;text-align:center;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.backlink{display:inline-flex;align-items:center;min-height:52px;padding:0 18px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;text-decoration:none;font-weight:800;margin-bottom:14px}
+.addonspanel{background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:18px;padding:6px 16px 16px;margin-top:26px}
 </style></head>
 <body>
 <main class="wrap">
 <a class="backlink" href="../">→ رجوع إلى test</a>
-<section id="auth"><img class="logo" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22110%22%20fill%3D%22%23f5c518%22/%3E%3Cpath%20d%3D%22M190%20140v232l200-116z%22%20fill%3D%22%23141005%22/%3E%3C/svg%3E"><span class="eyebrow auth-eyebrow">حسابك في test</span><h1>مكتبة TorBox</h1><p>أفلامك وإضافاتك في مكان واحد. مفتاحك يبقى مشفّرًا في هذا الجهاز، ونسخته المشفّرة فقط في حسابك الخادمي.</p>
+<section id="auth"><img class="logo" alt="" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20512%20512%22%3E%3Crect%20width%3D%22512%22%20height%3D%22512%22%20rx%3D%22110%22%20fill%3D%22%23f4efe6%22/%3E%3Cpath%20d%3D%22M190%20140v232l200-116z%22%20fill%3D%22%230a0a0a%22/%3E%3C/svg%3E"><span class="eyebrow auth-eyebrow">حسابك في test</span><h1>مكتبة TorBox</h1><p>أفلامك وإضافاتك في مكان واحد. مفتاحك يبقى مشفّرًا في هذا الجهاز، ونسخته المشفّرة فقط في حسابك الخادمي.</p>
 <form id="setup" hidden><label>مفتاح TorBox API<input id="apiKey" type="password" autocomplete="off" required ></label><label>كلمة مرور الموقع (8 أحرف على الأقل)<input id="pw1" type="password" autocomplete="new-password" required minlength="8"></label><label>تأكيد كلمة المرور<input id="pw2" type="password" autocomplete="new-password" required minlength="8"></label><label class="check"><input id="rememberSetup" type="checkbox"><span>تذكرني على هذا الجهاز</span></label><small class="remember-note">يفتح تلقائيًا عند فتح الموقع مجددًا؛ وبعد 30 دقيقة من دون تفاعل يطلب كلمة المرور، ويُعدّ تشغيل الفيديو نشاطًا.</small><small class="remember-note">أي شخص يستخدم متصفحك وهو مفتوح يستطيع الوصول؛ فعّله على جهاز شخصي محمي فقط.</small><button class="pri">حفظ وفتح المكتبة</button></form>
 <form id="unlock" hidden><label>كلمة مرور الموقع<input id="pw" type="password" autocomplete="current-password" required ></label><label class="check"><input id="rememberUnlock" type="checkbox"><span>تذكرني على هذا الجهاز</span></label><small class="remember-note">يفتح تلقائيًا عند فتح الموقع مجددًا؛ وبعد 30 دقيقة من دون تفاعل يطلب كلمة المرور، ويُعدّ تشغيل الفيديو نشاطًا.</small><small class="remember-note">أي شخص يستخدم متصفحك وهو مفتوح يستطيع الوصول؛ فعّله على جهاز شخصي محمي فقط.</small><button class="pri">فتح المكتبة</button><button type="button" class="bad" id="forget2">نسيت كلمة المرور؟ احذف المفتاح</button></form>
 <button id="serverToggle" type="button">حساب خادمي — يفتح من أي جهاز</button>
@@ -157,7 +157,7 @@ dialog::backdrop{background:rgba(0,0,0,.74)}
 <dialog id="addonBox"><div class="dh"><h2 id="aTitle" dir="auto"></h2><button type="button" data-close aria-label="إغلاق">✕</button></div><p id="aDesc" class="meta"></p><select id="episodes" aria-label="اختر الحلقة" hidden></select><div id="streams"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="../torbox-addons.js?v=20261227-2"></script>
+<script src="../torbox-addons.js?v=20261227-3"></script>
 <script>
 "use strict";
 const API="https://torbox-api.aminox-dag.workers.dev/v1/api",VAULT="tbx.vault",DEVICE_DB="tbx.device",DEVICE_STORE="vault",DEVICE_ENTRY="api-key",$=i=>document.getElementById(i);
