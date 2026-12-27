@@ -1,0 +1,558 @@
+/* TorBox + Stremio/Nuvio addons engine for the test site.
+   Shared by index.html and my-torbox/. Features ported from movies/torbox,
+   restyled to the test design (dark, yellow accent, big touch targets).
+   No API key lives here: the user's TorBox key stays encrypted on their
+   device / in their server vault; requests go through their own
+   pass-through Worker (CORS only, stores nothing). */
+(function () {
+"use strict";
+const API = "https://torbox-api.aminox-dag.workers.dev/v1/api";
+const SB = "https://oudxovsweylsqzeymsfl.supabase.co", SBK = "sb_publishable_V7lGGayjkJAAZ_laJ8JEuw_17Kfjoun";
+const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}};
+let addons = store.get("tbx.addons"); /* null = never set on this origin */
+let sbSession = store.get("tbx.sbSession");
+let syncText = "";
+let onSync = null;
+const scanCache = new Map(); /* addonUrl|type|catId -> metas (<=500) */
+const searchCache = new Map();
+
+function el(tag, props, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "className") n.className = v;
+    else if (k.startsWith("on")) n[k] = v;
+    else if (k in n) n[k] = v;
+    else n.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) n.append(k);
+  return n;
+}
+let toastT;
+function toast(m) {
+  let t = document.getElementById("tbxToast");
+  if (!t) { t = el("div", {id: "tbxToast", role: "status"}); document.body.append(t); }
+  t.textContent = m; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4200);
+}
+const addonBase = u => u.replace(/\/manifest\.json.*$/, "");
+const resNames = m => (m.resources || []).map(r => typeof r === "string" ? r : r.name);
+async function fetchJSON(u) {
+  const r = await fetch(u, {cache: "no-store"});
+  if (!r.ok) throw Error("HTTP " + r.status);
+  return r.json();
+}
+function setSync(txt) { syncText = txt; if (onSync) onSync(txt);
+  document.querySelectorAll("[data-tbx-sync]").forEach(n => n.textContent = txt); }
+
+/* ---------- server account sync (Supabase torbox_vaults.addons) ---------- */
+async function sbToken() {
+  if (!sbSession) return null;
+  try {
+    const r = await fetch(SB + "/auth/v1/token?grant_type=refresh_token", {method: "POST",
+      headers: {apikey: SBK, "Content-Type": "application/json"},
+      body: JSON.stringify({refresh_token: sbSession.refresh_token})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.access_token) { sbSession = null; store.del("tbx.sbSession"); return null; }
+    sbSession = {refresh_token: j.refresh_token, user_id: j.user.id, email: j.user.email};
+    store.set("tbx.sbSession", sbSession);
+    return j.access_token;
+  } catch (e) { return null; }
+}
+async function syncPush(token) {
+  token = token || await sbToken();
+  if (!token || !sbSession) return;
+  try {
+    await fetch(SB + "/rest/v1/torbox_vaults?user_id=eq." + sbSession.user_id, {method: "PATCH",
+      headers: {apikey: SBK, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=minimal"},
+      body: JSON.stringify({addons: addons || [], updated_at: new Date().toISOString()})});
+  } catch (e) {}
+}
+async function syncPull() {
+  const token = await sbToken();
+  if (!token) {
+    setSync("إضافاتك محفوظة على هذا الجهاز. سجّل دخولك بحسابك الخادمي من أيقونة الحساب عشان تنحفظ إضافاتك في حسابك وما تنحذف أبدًا.");
+    return;
+  }
+  try {
+    const r = await fetch(SB + "/rest/v1/torbox_vaults?select=addons&user_id=eq." + sbSession.user_id,
+      {headers: {apikey: SBK, Authorization: "Bearer " + token}});
+    const rows = await r.json().catch(() => []);
+    const server = (rows[0] && rows[0].addons) || [];
+    if (server.length) {
+      const merged = [...server];
+      for (const a of addons || []) if (!merged.some(x => x.url === a.url)) merged.push(a);
+      addons = merged; store.set("tbx.addons", addons);
+      if (merged.length !== server.length) await syncPush(token);
+    } else if ((addons || []).length) await syncPush(token);
+    setSync("إضافاتك محفوظة في حسابك الخادمي (" + (sbSession.email || "") + ") وتتزامن تلقائيًا.");
+  } catch (e) {
+    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة.");
+  }
+}
+
+/* ---------- install / update / delete ---------- */
+async function installAddon(url, quiet) {
+  url = String(url || "").trim().replace(/^stremio:\/\//, "https://");
+  if (!/^https:\/\//i.test(url)) throw Error("الصق رابط https ينتهي بـ manifest.json");
+  if (!/manifest\.json($|\?)/.test(url)) url = url.replace(/\/?$/, "/manifest.json");
+  const m = await fetchJSON(url);
+  if (!m || !m.name || !m.resources) throw Error("هذا الرابط ليس إضافة Stremio صالحة");
+  addons = (addons || []).filter(a => a.url !== url);
+  addons.push({url, manifest: m});
+  store.set("tbx.addons", addons);
+  scanCache.clear(); searchCache.clear();
+  await syncPush();
+  if (!quiet) toast("تم تثبيت " + m.name);
+  return m;
+}
+async function updateAddons(manual) {
+  let changed = 0;
+  for (const a of addons || []) {
+    try {
+      const m = await fetchJSON(a.url);
+      if (JSON.stringify(m) !== JSON.stringify(a.manifest)) { a.manifest = m; changed++; }
+    } catch (e) {}
+  }
+  if (changed) { store.set("tbx.addons", addons); scanCache.clear(); searchCache.clear(); await syncPush(); }
+  if (manual) toast(changed ? "تم تحديث " + changed + " إضافة" : "إضافاتك محدّثة");
+  return changed;
+}
+async function deleteAddon(a) {
+  addons = (addons || []).filter(x => x !== a);
+  store.set("tbx.addons", addons);
+  scanCache.clear(); searchCache.clear();
+  await syncPush();
+}
+
+/* ---------- catalogs & search ---------- */
+function allCatalogs() {
+  return (addons || []).flatMap(a => (a.manifest.catalogs || [])
+    .filter(c => !(c.extraRequired || []).length && !(c.extra || []).some(e => e.isRequired))
+    .map(c => ({addon: a, cat: c})));
+}
+async function scanCatalog(addon, cat) {
+  const key = addon.url + "|" + cat.type + "|" + cat.id;
+  if (scanCache.has(key)) return scanCache.get(key);
+  const base = addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id);
+  const found = [];
+  for (let skip = 0; skip < 500; skip += 100) {
+    const j = await fetchJSON(base + (skip ? "/skip=" + skip : "") + ".json").catch(() => null);
+    const metas = (j && j.metas) || [];
+    if (!metas.length) break;
+    found.push(...metas);
+    if (metas.length < 100) break;
+  }
+  const capped = found.slice(0, 500);
+  scanCache.set(key, capped);
+  return capped;
+}
+async function searchAddons(q) {
+  q = String(q || "").trim();
+  if (!q) return [];
+  const sig = q.toLowerCase() + "|" + (addons || []).map(a => a.url).join(",");
+  if (searchCache.has(sig)) return searchCache.get(sig);
+  const targets = (addons || []).flatMap(a => (a.manifest.catalogs || []).map(c => ({addon: a, cat: c})));
+  const searchable = c => (c.extraSupported || []).includes("search") || (c.extra || []).some(e => e.name === "search");
+  const ql = q.toLowerCase();
+  const res = await Promise.allSettled(targets.map(async ({addon, cat}) => {
+    const base = addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id);
+    if (searchable(cat)) {
+      try {
+        const j = await fetchJSON(base + "/search=" + encodeURIComponent(q) + ".json");
+        if ((j.metas || []).length) return j.metas.map(m => ({addon, m}));
+      } catch (e) {}
+    }
+    const metas = await scanCatalog(addon, cat);
+    return metas.filter(m => (m.name || "").toLowerCase().includes(ql)).map(m => ({addon, m}));
+  }));
+  const items = res.flatMap(r => r.status === "fulfilled" ? r.value : []);
+  const seen = new Set();
+  const uniq = items.filter(({m}) => { const k = m.type + "|" + m.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  searchCache.set(sig, uniq);
+  return uniq;
+}
+
+/* ---------- cards & rows ---------- */
+function card(addon, m) {
+  const img = el("img", {src: m.poster || "", alt: "", loading: "lazy", referrerPolicy: "no-referrer"});
+  img.onerror = () => { img.remove(); };
+  return el("button", {type: "button", className: "tbx-card", onclick: () => openItem(addon, m)},
+    el("span", {className: "tbx-poster"}, img, el("span", {className: "tbx-initial", textContent: (m.name || "?").trim().charAt(0)})),
+    el("span", {className: "tbx-ct", textContent: m.name || "", dir: "auto"}),
+    el("span", {className: "tbx-cm", textContent: [m.releaseInfo || m.year || "", m.imdbRating ? "★ " + m.imdbRating : "", addon.manifest.name].filter(Boolean).join("  ")}));
+}
+function renderRows(container) {
+  if (!container) return;
+  const cats = allCatalogs();
+  container.replaceChildren();
+  if (!cats.length) {
+    container.append(el("p", {className: "tbx-note",
+      textContent: (addons && addons.length)
+        ? "إضافاتك المثبتة ما عندها كتالوجات للعرض؛ البحث فوق يشملها إذا كانت تدعم البحث."
+        : "ما عندك إضافات بعد. ثبّت إضافة برابط manifest.json من الأعلى، وبتظهر كتالوجاتها هنا."}));
+    return;
+  }
+  for (const {addon, cat} of cats.slice(0, 8)) {
+    const sec = el("section", {className: "tbx-rowsec"},
+      el("h2", {className: "tbx-rowh", textContent: addon.manifest.name + " · " + (cat.name || cat.id) + " (" + (cat.type === "series" ? "مسلسلات" : "أفلام") + ")"}));
+    const sc = el("div", {className: "tbx-scroller"}, el("p", {className: "tbx-note", textContent: "جارٍ التحميل…"}));
+    sec.append(sc); container.append(sec);
+    fetchJSON(addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id) + ".json")
+      .then(j => {
+        const metas = j.metas || [];
+        if (!metas.length) { sc.replaceChildren(el("p", {className: "tbx-note", textContent: "هذا الكتالوج فارغ."})); return; }
+        sc.replaceChildren(...metas.slice(0, 30).map(m => card(addon, m)));
+      })
+      .catch(() => sc.replaceChildren(el("p", {className: "tbx-note", textContent: "تعذّر تحميل هذا الكتالوج."})));
+  }
+}
+function renderInstalled(container, afterChange) {
+  if (!container) return;
+  if (!(addons || []).length) {
+    container.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد إضافات مثبتة بعد."}));
+    return;
+  }
+  container.replaceChildren(...addons.map(a =>
+    el("div", {className: "tbx-addonrow"},
+      el("div", {className: "tbx-addoninfo"},
+        el("b", {textContent: a.manifest.name}),
+        el("small", {textContent: (a.manifest.version ? "v" + a.manifest.version + " · " : "") + resNames(a.manifest).join(" · ")})),
+      el("button", {type: "button", className: "tbx-btn tbx-danger", textContent: "حذف",
+        onclick: async ev => { ev.currentTarget.disabled = true; await deleteAddon(a);
+          renderInstalled(container, afterChange); if (afterChange) afterChange(); toast("حُذفت " + a.manifest.name); }}))));
+}
+
+/* ---------- streams ---------- */
+function streamQuality(st) {
+  const t = ((st.name || "") + " " + (st.title || st.description || "")).toLowerCase();
+  if (/2160|4k|uhd/.test(t)) return "4K";
+  if (/1440|2k/.test(t)) return "1440p";
+  if (/1080/.test(t)) return "1080p";
+  if (/720/.test(t)) return "720p";
+  if (/480|576/.test(t)) return "480p";
+  if (/360|240/.test(t)) return "360p";
+  return "أخرى";
+}
+function openExternal(url, title, pkg) {
+  if (/Android/i.test(navigator.userAgent)) {
+    const scheme = /^http:/i.test(url) ? "http" : "https";
+    location.href = "intent:" + url.replace(/^https?:/, "") +
+      "#Intent;scheme=" + scheme + ";package=" + pkg + ";type=video/*;S.title=" + encodeURIComponent(title || "") + ";end";
+  } else window.open(url, "_blank", "noopener");
+}
+function deviceDb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("tbx.device", 1);
+    r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains("vault")) r.result.createObjectStore("vault"); };
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function rememberedKey() {
+  try {
+    const db = await deviceDb();
+    const v = await new Promise((res, rej) => {
+      const tx = db.transaction("vault", "readonly"), rq = tx.objectStore("vault").get("api-key");
+      let val = null; rq.onsuccess = () => val = rq.result || null;
+      tx.oncomplete = () => { db.close(); res(val); }; tx.onerror = () => rej(tx.error);
+    });
+    if (!v) return "";
+    const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: un(v.i)}, v.k, un(v.d)));
+  } catch (e) { return ""; }
+}
+async function playStream(st, title, actionsBox) {
+  if (st.url) {
+    actionsBox.hidden = false;
+    actionsBox.replaceChildren(
+      el("p", {className: "tbx-note", textContent: "اختر المشغّل:"}),
+      el("div", {className: "tbx-actions"},
+        el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "فتح في QuantumMPV",
+          onclick: () => openExternal(st.url, title, "com.quantummpv.app")}),
+        el("button", {type: "button", className: "tbx-btn", textContent: "فتح في VLC",
+          onclick: () => openExternal(st.url, title, "org.videolan.vlc")})));
+    actionsBox.scrollIntoView({behavior: "smooth", block: "nearest"});
+    return;
+  }
+  if (st.externalUrl) { window.open(st.externalUrl, "_blank", "noopener"); return; }
+  if (st.infoHash) {
+    const key = await rememberedKey();
+    if (!key) { toast("سجّل دخولك من أيقونة الحساب وفعّل «تذكرني» عشان أضيف التورنت إلى TorBox"); return; }
+    const magnet = "magnet:?xt=urn:btih:" + st.infoHash + "&dn=" + encodeURIComponent((st.behaviorHints && st.behaviorHints.filename) || title || "");
+    const f = new FormData(); f.append("magnet", magnet); f.append("as_queued", false);
+    toast("جارٍ الإضافة إلى TorBox…");
+    try {
+      const r = await fetch(API + "/torrents/createtorrent", {method: "POST", headers: {Authorization: "Bearer " + key}, body: f});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || j.success === false) throw Error(j.detail || j.error || "رفض TorBox الطلب");
+      toast("تمت إضافة التورنت إلى TorBox — تلقاه في صفحة حسابك");
+    } catch (e) { toast(e.message || "تعذّرت الإضافة"); }
+    return;
+  }
+  toast("هذا المصدر غير مدعوم هنا");
+}
+/* Render quality chips + full stream list (never truncated) into box. */
+function renderStreams(box, streams, title) {
+  let quality = "all";
+  const chips = el("div", {className: "tbx-chips"});
+  const list = el("div", {className: "tbx-streams"});
+  const actions = el("div", {hidden: true});
+  box.replaceChildren(chips, actions, list);
+  const draw = () => {
+    const counts = {};
+    for (const st of streams) counts[st.q] = (counts[st.q] || 0) + 1;
+    const order = ["all", "4K", "1440p", "1080p", "720p", "480p", "360p", "أخرى"];
+    chips.replaceChildren(...order.filter(q => q === "all" || counts[q]).map(q =>
+      el("button", {type: "button", "aria-pressed": String(quality === q),
+        textContent: (q === "all" ? "كل الجودات" : q) + " (" + (q === "all" ? streams.length : counts[q]) + ")",
+        onclick: () => { quality = q; draw(); }})));
+    const shown = quality === "all" ? streams : streams.filter(st => st.q === quality);
+    list.replaceChildren(...shown.map(st => {
+      const label = [st.name, st.title || st.description].filter(Boolean).join("\n") || "مصدر";
+      return el("button", {type: "button", className: "tbx-stream",
+        textContent: "▶ " + label + "\n" + st.provider,
+        onclick: () => playStream(st, title, actions)});
+    }));
+  };
+  draw();
+}
+async function loadStreamsInto(box, type, id, title) {
+  box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ جلب المصادر من إضافاتك…"}));
+  const providers = (addons || []).filter(a => resNames(a.manifest).includes("stream")
+    && (a.manifest.types || []).includes(type)
+    && (!(a.manifest.idPrefixes || []).length || a.manifest.idPrefixes.some(p => String(id).startsWith(p))));
+  if (!providers.length) {
+    box.replaceChildren(el("p", {className: "tbx-note",
+      textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «🧩 الإضافات»."}));
+    return;
+  }
+  const res = await Promise.allSettled(providers.map(a =>
+    fetchJSON(addonBase(a.url) + "/stream/" + type + "/" + encodeURIComponent(id) + ".json")));
+  const all = res.flatMap((r, i) => r.status === "fulfilled"
+    ? (r.value.streams || []).map(st => Object.assign({}, st, {provider: providers[i].manifest.name, q: streamQuality(st)})) : []);
+  if (!all.length) {
+    box.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد مصادر متاحة من الإضافات المثبتة لهذا العنوان."}));
+    return;
+  }
+  renderStreams(box, all, title);
+}
+
+/* ---------- item dialog (detail + sources) ---------- */
+let dlg = null;
+function ensureDialog() {
+  if (dlg) return dlg;
+  dlg = el("dialog", {id: "tbxItem", className: "tbx-dialog"});
+  document.body.append(dlg);
+  return dlg;
+}
+async function openItem(addon, m) {
+  const d = ensureDialog();
+  const poster = m.poster ? el("img", {className: "tbx-dposter", src: m.poster, alt: "", referrerPolicy: "no-referrer"}) : null;
+  if (poster) poster.onerror = () => poster.remove();
+  const desc = el("p", {className: "tbx-note", textContent: m.description || ""});
+  const eps = el("select", {className: "tbx-input", hidden: true, "aria-label": "اختر الحلقة"});
+  const streamsBox = el("div", {});
+  d.replaceChildren(
+    el("div", {className: "tbx-dh"},
+      el("h2", {textContent: m.name || "", dir: "auto"}),
+      el("button", {type: "button", className: "tbx-btn", "aria-label": "إغلاق", textContent: "✕", onclick: () => d.close()})),
+    el("div", {className: "tbx-dtop"}, poster,
+      el("div", {},
+        el("p", {className: "tbx-note", textContent: [m.releaseInfo || m.year || "", m.imdbRating ? "★ " + m.imdbRating : "", addon.manifest.name].filter(Boolean).join("  ")}),
+        desc)),
+    eps, streamsBox);
+  if (!d.open) d.showModal();
+  let meta = m;
+  try {
+    const ma = (addons || []).find(a => resNames(a.manifest).includes("meta") && (a.manifest.types || []).includes(m.type));
+    if (ma) {
+      const j = await fetchJSON(addonBase(ma.url) + "/meta/" + m.type + "/" + encodeURIComponent(m.id) + ".json");
+      if (j.meta) meta = j.meta;
+    }
+  } catch (e) {}
+  desc.textContent = meta.description || m.description || "";
+  const vids = meta.videos || [];
+  if (m.type === "series" && vids.length) {
+    eps.hidden = false;
+    eps.replaceChildren(...vids.map(v => el("option", {value: v.id,
+      textContent: "S" + (v.season != null ? v.season : "?") + " E" + (v.episode != null ? v.episode : "?") + " " + (v.title || v.name || "")})));
+    eps.onchange = () => loadStreamsInto(streamsBox, m.type, eps.value, m.name || "");
+    loadStreamsInto(streamsBox, m.type, eps.value, m.name || "");
+  } else loadStreamsInto(streamsBox, m.type, m.id, m.name || "");
+}
+
+/* ---------- sources for a test scene (match by title in addons) ---------- */
+const normTitle = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+async function loadSceneSources(scene, box) {
+  if (!scene || !box) return;
+  box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ البحث عن هذا الفيلم في إضافاتك…"}));
+  if (!(addons || []).length) {
+    box.replaceChildren(el("p", {className: "tbx-note",
+      textContent: "ما عندك إضافات بعد. ثبّت إضافة مصادر من قسم «🧩 الإضافات» عشان تظهر مصادر TorBox هنا."}));
+    return;
+  }
+  try {
+    const items = await searchAddons(scene.title);
+    const want = normTitle(scene.title);
+    let best = null, bestScore = 0;
+    for (const {addon, m} of items) {
+      const got = normTitle(m.name);
+      let score = 0;
+      if (got === want) score = 3;
+      else if (got.includes(want) || want.includes(got)) score = 2;
+      else {
+        const wt = new Set(String(scene.title).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
+        const gt = new Set(String(m.name || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
+        const hit = [...wt].filter(w => gt.has(w)).length;
+        if (wt.size && hit / wt.size >= 0.8) score = 1;
+      }
+      if (score > bestScore) { bestScore = score; best = {addon, m}; }
+    }
+    if (!best) {
+      box.replaceChildren(el("p", {className: "tbx-note",
+        textContent: "ما لقيت هذا الفيلم في كتالوجات إضافاتك. أزرار Filester وFileditch و«تشغيل هنا» فوق تبقى كما هي."}));
+      return;
+    }
+    const head = el("p", {className: "tbx-note",
+      textContent: "مصادر «" + (best.m.name || scene.title) + "» من " + best.addon.manifest.name + " — كل المصادر دون قصّ، اختر الجودة ثم المصدر:"});
+    const inner = el("div", {});
+    box.replaceChildren(head, inner);
+    await loadStreamsInto(inner, best.m.type || "movie", best.m.id, scene.title);
+  } catch (e) {
+    box.replaceChildren(el("p", {className: "tbx-note", textContent: "تعذّر جلب مصادر TorBox الآن. حاول مرة ثانية."}));
+  }
+}
+
+/* ---------- search results section ---------- */
+let lastSearchSig = "";
+async function searchInto(q, container) {
+  if (!container) return;
+  q = String(q || "").trim();
+  const sig = q + "|" + (addons || []).length;
+  if (!q) { container.replaceChildren(); lastSearchSig = ""; return; }
+  if (sig === lastSearchSig && container.children.length) return;
+  lastSearchSig = sig;
+  container.replaceChildren(
+    el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات"}),
+    el("p", {className: "tbx-note", textContent: "جارٍ البحث في إضافاتك…"}));
+  const items = await searchAddons(q).catch(() => []);
+  if (sig !== lastSearchSig) return;
+  if (!items.length) {
+    container.replaceChildren(
+      el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات"}),
+      el("p", {className: "tbx-note", textContent: (addons || []).length
+        ? "لا توجد نتائج من إضافاتك عن «" + q + "»."
+        : "ما عندك إضافات بعد؛ ثبّتها من قسم «🧩 الإضافات» وبيشملها البحث هنا."}));
+    return;
+  }
+  container.replaceChildren(
+    el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات (" + items.length + ")"}),
+    el("div", {className: "tbx-grid"}, ...items.map(({addon, m}) => card(addon, m))));
+}
+
+/* ---------- addons page mount (install form + installed + rows) ---------- */
+function mountAddonsPage(root) {
+  root = root || document;
+  const syncEl = root.querySelector("[data-tbx-sync]");
+  if (syncEl && syncText) syncEl.textContent = syncText;
+  const rowsEl = root.querySelector("[data-tbx-rows]");
+  const instEl = root.querySelector("[data-tbx-installed]");
+  const refresh = () => { renderInstalled(instEl, refresh); renderRows(rowsEl); };
+  const form = root.querySelector("[data-tbx-install]");
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = "1";
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const input = form.querySelector("input"), btn = e.submitter;
+      if (btn) btn.disabled = true;
+      try { await installAddon(input.value); input.value = ""; refresh(); }
+      catch (x) { toast("تعذّر التثبيت: " + x.message); }
+      finally { if (btn) btn.disabled = false; }
+    };
+  }
+  const upd = root.querySelector("[data-tbx-update]");
+  if (upd && !upd.dataset.bound) {
+    upd.dataset.bound = "1";
+    upd.onclick = async () => { upd.disabled = true; await updateAddons(true); refresh(); upd.disabled = false; };
+  }
+  refresh();
+}
+
+/* ---------- styles (test design) ---------- */
+const CSS = `
+.tbx-note{color:#a3a3ad;font-size:13.5px;line-height:1.7;margin:10px 0}
+.tbx-sech{font-size:19px;font-weight:800;margin:28px 0 14px;display:flex;align-items:center;gap:12px}
+.tbx-sech::after{content:"";flex:1;height:1px;background:#292932}
+.tbx-btn{min-height:52px;padding:0 20px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font:inherit;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.tbx-btn:active{transform:scale(.98)}.tbx-btn:disabled{opacity:.45}
+.tbx-pri{background:#f5c518;border-color:#f5c518;color:#141005}
+.tbx-danger{color:#f0b3aa}
+.tbx-input{width:100%;min-height:54px;padding:0 16px;border-radius:14px;border:1px solid #292932;background:#101013;color:#f4f4f6;font:inherit;outline:0}
+.tbx-input:focus{border-color:#f5c518}
+.tbx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px}
+@media(min-width:640px){.tbx-grid{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:960px){.tbx-grid{grid-template-columns:repeat(6,1fr)}}
+.tbx-card{background:#101013;border:1px solid #292932;border-radius:16px;padding:0;overflow:hidden;text-align:start;cursor:pointer;color:#f4f4f6;font:inherit;display:flex;flex-direction:column;min-width:0}
+.tbx-card:active{transform:scale(.99)}
+.tbx-poster{position:relative;display:block;aspect-ratio:2/3;background:#212129;overflow:hidden}
+.tbx-poster img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1}
+.tbx-initial{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#8a8f98}
+.tbx-ct{font-weight:700;font-size:13.5px;line-height:1.4;padding:8px 10px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tbx-cm{color:#a3a3ad;font-size:12px;padding:2px 10px 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbx-rowh{font-size:17px;font-weight:800;margin:24px 0 12px}
+.tbx-scroller{display:flex;gap:12px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tbx-scroller::-webkit-scrollbar{display:none}
+.tbx-scroller .tbx-card{flex:0 0 128px}
+@media(min-width:640px){.tbx-scroller .tbx-card{flex-basis:150px}}
+.tbx-addonrow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#101013;border:1px solid #292932;border-radius:16px;padding:12px 14px;margin-top:10px}
+.tbx-addoninfo{min-width:0}.tbx-addoninfo b{display:block;overflow-wrap:anywhere}
+.tbx-addoninfo small{color:#a3a3ad;display:block;margin-top:2px}
+.tbx-chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.tbx-chips button{min-height:48px;padding:0 16px;border-radius:999px;border:1px solid #292932;background:#101013;color:#f4f4f6;font:inherit;font-weight:800;cursor:pointer}
+.tbx-chips button[aria-pressed="true"]{background:#f5c518;border-color:#f5c518;color:#141005}
+.tbx-streams{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding-bottom:4px}
+.tbx-stream{min-height:56px;padding:10px 14px;border-radius:14px;border:1px solid #292932;background:#17171c;color:#f4f4f6;font:inherit;font-size:13.5px;font-weight:650;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;line-height:1.5}
+.tbx-stream:active{border-color:#f5c518}
+.tbx-actions{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
+.tbx-actions .tbx-btn{flex:1;min-height:56px;font-size:15.5px}
+dialog.tbx-dialog{border:1px solid #292932;background:#101013;color:#f4f4f6;border-radius:22px;max-width:min(640px,94vw);width:100%;max-height:88svh;overflow:auto;padding:18px}
+dialog.tbx-dialog::backdrop{background:rgba(0,0,0,.74)}
+.tbx-dh{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tbx-dh h2{font-size:20px;font-weight:800;margin:0;overflow-wrap:anywhere}
+.tbx-dh .tbx-btn{width:48px;height:48px;min-height:48px;padding:0;flex:none}
+.tbx-dtop{display:flex;gap:14px;margin-top:12px;align-items:flex-start}
+.tbx-dposter{width:104px;aspect-ratio:2/3;object-fit:cover;border-radius:14px;background:#212129;flex:none}
+#tbxToast{position:fixed;inset-inline:16px;bottom:104px;margin:auto;width:fit-content;max-width:92vw;z-index:210;background:#f4f4f6;color:#0a0a0c;border-radius:14px;padding:13px 20px;text-align:center;font-weight:800;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+`;
+function injectCSS() {
+  if (document.getElementById("tbx-css")) return;
+  const s = el("style", {id: "tbx-css", textContent: CSS});
+  document.head.append(s);
+}
+
+/* ---------- init ---------- */
+let readyP = null;
+function init(opts) {
+  injectCSS();
+  if (opts && opts.onSync) onSync = opts.onSync;
+  if (readyP) return readyP;
+  readyP = (async () => {
+    await syncPull();
+    if (addons === null) {
+      addons = [];
+      try { await installAddon("https://v3-cinemeta.strem.io/manifest.json", true); } catch (e) {}
+    }
+    updateAddons(false);
+    return addons;
+  })();
+  return readyP;
+}
+
+window.TBX = {
+  init, toast, searchInto, searchAddons, renderRows, renderInstalled,
+  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons,
+  get addons() { return addons || []; },
+  get syncText() { return syncText; }
+};
+})();
