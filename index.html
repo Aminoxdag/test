@@ -121,9 +121,8 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .card:active{transform:scale(.99)}
 .cb{padding:0 12px 14px}
 .card h3{font-size:16px;line-height:1.4;font-weight:700;margin:8px 2px 4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em}
-.card .meta{margin:0 2px;font-size:13px;font-weight:650;color:#c9c1b4;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
-.card .meta .mst{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.card .meta .msep,.card .meta .myr,.card .meta .mdur{flex:none}
+.card .meta{margin:0 2px;font-size:12px;font-weight:650;color:#c9c1b4;display:flex;align-items:center;flex-wrap:wrap;gap:2px 7px;line-height:1.45}
+.card .meta .mst,.card .meta .myd{white-space:nowrap;flex:none}
 .pf{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 2px 0}
 .im{position:relative;aspect-ratio:3/2;background:var(--s3);overflow:hidden;border-radius:0}
 .im img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1;color:transparent;font-size:0}
@@ -166,7 +165,10 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 @media(min-width:820px){.pg{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1100px){.pg{grid-template-columns:repeat(5,1fr)}}
 /* availability + version badges on cards (real links only) */
-.cbadges{display:flex;flex-wrap:wrap;gap:5px;margin:10px 2px 0}
+.cbadges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:10px 2px 0}
+.cbadges .vbadge{justify-content:center;text-align:center;min-height:30px;padding:3px 2px;font-size:11.5px;border-radius:11px;min-width:0}
+.cbadges .vbadge:only-child,.cbadges .vbadge:last-child:nth-child(3){grid-column:1/-1}
+.list .cbadges{grid-template-columns:repeat(2,minmax(0,160px))}
 .vbadge{display:inline-flex;align-items:center;min-height:25px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;line-height:1.25;background:var(--s2);color:#f4efe6;border:1px solid rgba(244,239,230,.34);white-space:nowrap}
 .vbadge.have{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
 .vbadge.k4b{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9;letter-spacing:.02em}
@@ -709,7 +711,7 @@ async function randomFilm() {
   finally { randBusy = false; document.querySelectorAll('.randbtn').forEach(b => { b.disabled = false; if (b.dataset.old) b.textContent = b.dataset.old; }); }
 }
 const sceneCard = s => `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button></div><div class="cb"><div class="cbadges">${availBadges(s)}</div><h3>${esc(s.title)}</h3>
-<div class="meta">${s.studio && s.studio.name ? `<span class="mst">${esc(s.studio.name)}</span>` : ''}${s.year ? `${s.studio && s.studio.name ? '<span class="msep">•</span>' : ''}<span class="myr">${esc(s.year)}</span>` : ''}${s.mins ? `${(s.studio && s.studio.name) || s.year ? '<span class="msep">•</span>' : ''}<span class="mdur">${s.mins} ${t('min')}</span>` : ''}</div>
+<div class="meta">${s.studio && s.studio.name ? `<span class="mst">${esc(s.studio.name)}</span>` : ''}${s.year || s.mins ? `<span class="myd">${[s.year, s.mins ? `${s.mins} ${t('min')}` : ''].filter(Boolean).join(' • ')}</span>` : ''}</div>
 ${s.perfs.length ? `<div class="pf">${esc(s.perfs.slice(0, 3).map(p => p.name).join(SEP()))}</div>` : ''}${filesterRow(s)}</div></article>`;
 const perfCard = p => { const pf = PF.get(p.id) || {}; const imgs = (p.imgs && p.imgs.length) ? p.imgs : ((pf.imgs && pf.imgs.length) ? pf.imgs : (p.img || pf.img || '')); const al = (pf.aliases || p.aliases || []).find(a => a && a !== p.name); return `<div class="pc" data-act="perf" data-id="${esc(p.id)}">${im(imgs, 'pi', p.name, true)}<p>${esc(p.name)}</p>${al ? `<small>${esc(al)}</small>` : ''}</div>`; };
 const skel = n => `<div class="${S.view === 'list' ? 'list' : 'grid'}">${'<div class="card"><div class="iw"><div class="im sk"></div></div><div class="cb"><i class="sk"></i><i class="sk s"></i></div></div>'.repeat(n)}</div>`;
