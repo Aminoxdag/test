@@ -244,7 +244,9 @@ const parsed=x=>x._p||(x._p=parse(x.name||""));
    to canvas and cached in IndexedDB on this device. */
 store.del("tbx.posters.v1"); /* one-time: drop old title-matched posters */
 const FRAME_API="https://torbox-api.aminox-dag.workers.dev/frame",THUMB_NONE_TTL=3*24*36e5;
-let thumbGen=0,thumbQueue=[],thumbQueued=new Set(),thumbRunning=false,thumbDone=0,thumbTotal=0;
+let thumbGen=0,thumbQueue=[],thumbQueued=new Set(),thumbActive=0,thumbObserver=null;
+const THUMB_DWELL=450,THUMB_CONCURRENCY=2,thumbVisible=new Map(),thumbTimers=new Map(),thumbChecking=new Set();
+let thumbRunTimer=null;
 const thumbUrls=new Map(),thumbNone=new Map();
 const thumbFile=x=>videos(x).slice().sort((a,b)=>(b.size||0)-(a.size||0))[0]||null;
 const tkey=x=>{const f=thumbFile(x);return f?x.kind+":"+x.id+":"+f.id:""};
@@ -274,9 +276,8 @@ function applyThumb(x,url){
   card.querySelector(".cover").prepend(img);card.classList.add("hasPoster")})}
 function thumbProgress(){
  const elp=$("posterProg");if(!elp)return;
- const on=thumbRunning&&thumbTotal>0;
- elp.classList.toggle("on",on);
- if(on)elp.textContent="جارٍ التقاط صور من داخل الأفلام… "+thumbDone+" من "+thumbTotal}
+ elp.classList.toggle("on",thumbActive>0);
+ if(thumbActive>0)elp.textContent=thumbActive===1?"جارٍ التقاط صورة الفيلم الظاهر…":"جارٍ التقاط صور الأفلام الظاهرة… "+thumbActive}
 const waitEvent=(v,name,ms)=>new Promise((resolve,reject)=>{
  const t=setTimeout(()=>{cleanup();reject(Error("timeout"))},ms);
  const ok=()=>{cleanup();resolve()},bad=()=>{cleanup();reject(Error("media"))};
@@ -319,36 +320,76 @@ async function captureFrame(x){
   if(!blob)throw Error("noblob");
   return blob;
  }finally{v.pause();v.removeAttribute("src");v.load();v.remove()}}
-function queueThumbs(priority){
- if(demo||!key)return;
- const ordered=[...(priority||[]),...items],seen=new Set();
- for(const x of ordered){
-  const k=tkey(x);if(!k||seen.has(k)||!ready(x))continue;seen.add(k);
-  if(thumbFor(x)!==undefined)continue;
-  if(!thumbQueued.has(k)){thumbQueued.add(k);thumbQueue.push(x);thumbTotal++}}
- thumbProgress();runThumbs()}
+/* Only films actually on screen get a frame captured: a card must stay
+   visible for a short dwell first, so fast scrolling captures nothing it
+   merely passes. Queued cards that leave the screen are dropped; a capture
+   already started finishes and is cached, so its bytes are not wasted. */
+function thumbDist(card){
+ const r=card.getBoundingClientRect();
+ return Math.abs((r.top+r.height/2)-innerHeight/2)}
+async function loadCachedThumb(x){
+ const k=tkey(x);if(!k||thumbFor(x)!==undefined||thumbChecking.has(k))return;
+ thumbChecking.add(k);
+ try{
+  const cached=await thumbGet(k);
+  if(cached&&cached.blob)applyThumb(x,URL.createObjectURL(cached.blob));
+  else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL)thumbNone.set(k,cached.none);
+ }finally{thumbChecking.delete(k)}}
+function enqueueThumb(x){
+ const k=tkey(x);
+ if(!k||demo||!key||!ready(x)||thumbFor(x)!==undefined||thumbQueued.has(k)||!thumbVisible.has(k))return;
+ thumbQueued.add(k);thumbQueue.push(x);
+ if(!thumbRunTimer)thumbRunTimer=setTimeout(()=>{thumbRunTimer=null;runThumbs()},40)} /* coalesce same-dwell batch so nearest-centre wins */
+function dropQueuedThumb(k){
+ if(!thumbQueued.delete(k))return;
+ thumbQueue=thumbQueue.filter(x=>tkey(x)!==k)}
+function onThumbVisible(card){
+ const x=card._thumbItem,k=tkey(x);if(!k)return;
+ thumbVisible.set(k,{x,card});
+ loadCachedThumb(x); /* cached frames show at once, no capture needed */
+ if(thumbFor(x)!==undefined||thumbTimers.has(k))return;
+ thumbTimers.set(k,setTimeout(()=>{
+  thumbTimers.delete(k);
+  if(thumbVisible.has(k))enqueueThumb(x)},THUMB_DWELL))}
+function onThumbHidden(card){
+ const k=tkey(card._thumbItem);if(!k)return;
+ thumbVisible.delete(k);
+ clearTimeout(thumbTimers.get(k));thumbTimers.delete(k);
+ dropQueuedThumb(k) /* not started yet: cancel. Started captures finish. */}
+function observeThumbs(){
+ if(thumbObserver)thumbObserver.disconnect();
+ for(const t of thumbTimers.values())clearTimeout(t);
+ thumbTimers.clear();thumbVisible.clear();
+ thumbQueue=[];thumbQueued.clear(); /* cards were rebuilt; observer re-adds visible ones */
+ thumbObserver=new IntersectionObserver(entries=>{
+  for(const e of entries){
+   if(e.isIntersecting&&e.intersectionRatio>=0.3)onThumbVisible(e.target);
+   else onThumbHidden(e.target)}},
+  {threshold:[0,0.3,0.6]});
+ document.querySelectorAll("#list .card").forEach(c=>thumbObserver.observe(c))}
 async function runThumbs(){
- if(thumbRunning)return;thumbRunning=true;const gen=thumbGen;
- const worker=async()=>{
-  while(thumbQueue.length&&gen===thumbGen&&key){
-   const x=thumbQueue.shift(),k=tkey(x);
+ while(thumbActive<THUMB_CONCURRENCY&&thumbQueue.length&&key){
+  /* nearest to screen centre first */
+  thumbQueue.sort((a,b)=>{
+   const va=thumbVisible.get(tkey(a)),vb=thumbVisible.get(tkey(b));
+   return (va?thumbDist(va.card):1e9)-(vb?thumbDist(vb.card):1e9)});
+  const x=thumbQueue.shift(),k=tkey(x);
+  thumbQueued.delete(k);
+  if(!thumbVisible.has(k)||thumbFor(x)!==undefined)continue;
+  thumbActive++;thumbProgress();
+  (async()=>{
+   const gen=thumbGen;
    try{
     const cached=await thumbGet(k);
-    if(cached&&cached.blob){applyThumb(x,URL.createObjectURL(cached.blob))}
-    else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL){thumbNone.set(k,cached.none)}
-    else{
+    if(cached&&cached.blob)applyThumb(x,URL.createObjectURL(cached.blob));
+    else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL)thumbNone.set(k,cached.none);
+    else if(gen===thumbGen&&key){
      const blob=await captureFrame(x);
      await thumbPut(k,{blob,at:Date.now()});
      applyThumb(x,URL.createObjectURL(blob))}}
    catch(e){
-    thumbNone.set(k,Date.now());
-    thumbPut(k,{none:Date.now()})}
-   thumbQueued.delete(k);thumbDone++;thumbProgress();
-   await new Promise(r=>setTimeout(r,150))}};
- try{await Promise.all([worker(),worker()])}catch{}
- thumbRunning=false;
- if(gen===thumbGen){thumbQueue=[];thumbQueued.clear();thumbDone=0;thumbTotal=0;thumbProgress()}
- if(thumbQueue.length&&key)runThumbs()}
+    if(gen===thumbGen){thumbNone.set(k,Date.now());thumbPut(k,{none:Date.now()})}}
+   thumbActive--;thumbProgress();runThumbs()})()}}
 
 function card(x,idx){
  const n=x.name||"بدون اسم",p=parsed(x),ok=ready(x);
@@ -367,7 +408,7 @@ function card(x,idx){
  const b=el("button",{type:"button",className:"card"+(x.airlocked?" locked":"")+(posterUrl?" hasPoster":""),title:n,
   ariaLabel:p.t+(x.airlocked?" — محفوظ دائمًا في AirLock":"")},
   cover,el("span",{className:"title",textContent:p.t,dir:"auto"}));
- b.dataset.tkey=tkey(x);
+ b.dataset.tkey=tkey(x);b._thumbItem=x;
  b.onclick=()=>open(x);
  return b}
 function render(){
@@ -394,7 +435,7 @@ function render(){
  $("resCount").textContent=filtering?(out.length+" من "+items.length):(items.length+" فيلمًا");
  const page=out.slice(0,shown);
  $("list").replaceChildren(...page.map((x,i)=>card(x,i)));
- queueThumbs(page);
+ observeThumbs();
  if(!out.length){
   const empty=el("div",{className:"empty"},
    el("b",{textContent:items.length?"لا توجد نتائج مطابقة":"مكتبتك فارغة"}),
@@ -453,7 +494,7 @@ $("copyBtn").onclick=async()=>{if(!cur?.url)return toast("الرابط غير ج
 $("vlcBtn").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=org.videolan.vlc;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 $("vlc").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=com.quantummpv.app;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 function enter(){$("auth").hidden=true;$("app").hidden=false;idle=Date.now();document.querySelectorAll("form").forEach(f=>f.reset());$("rememberUnlock").checked=rememberOnDevice;load()}
-function lockNow(){thumbGen++;thumbQueue=[];thumbQueued.clear();thumbDone=0;thumbTotal=0;thumbProgress();key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
+function lockNow(){thumbGen++;thumbQueue=[];thumbQueued.clear();if(thumbObserver)thumbObserver.disconnect();for(const t of thumbTimers.values())clearTimeout(t);thumbTimers.clear();thumbVisible.clear();thumbProgress();key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
 function authMode(){const has=!!(store.get(VAULT)||store.get("torbox-vault-v1"));$("setup").hidden=has;$("unlock").hidden=!has;$("rememberUnlock").checked=rememberOnDevice;$("authErr").textContent=""}
 async function forget(){if(!confirm("حذف المفتاح المشفّر من هذا الجهاز؟"))return;try{await deviceRemove()}catch{return toast("تعذّر حذف التذكّر التلقائي. أعد المحاولة.")}rememberOnDevice=false;store.del(VAULT);store.del("torbox-vault-v1");store.del("tbx.last");lockNow()}
 $("setup").onsubmit=async e=>{e.preventDefault();const pw=$("pw1").value;
