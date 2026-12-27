@@ -11,8 +11,6 @@ const SB = "https://oudxovsweylsqzeymsfl.supabase.co", SBK = "sb_publishable_V7l
 const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},
   del(k){try{localStorage.removeItem(k)}catch(e){}}};
-let addons = store.get("tbx.addons"); /* null = never set on this origin */
-let sbSession = store.get("tbx.sbSession");
 let syncText = "";
 let onSync = null;
 const scanCache = new Map(); /* addonUrl|type|catId -> metas (<=500) */
@@ -46,7 +44,32 @@ async function fetchJSON(u) {
 function setSync(txt) { syncText = txt; if (onSync) onSync(txt);
   document.querySelectorAll("[data-tbx-sync]").forEach(n => n.textContent = txt); }
 
-/* ---------- server account sync (Supabase torbox_vaults.addons) ---------- */
+/* --- account-bound addon sync v2: each server account owns its list ---
+   Server value: {v:2, items:[{url,manifest}], deleted:[url],
+   backups:[{at, items:[...]}]} (legacy plain array still read).
+   Invariants: a push re-reads the server and writes the UNION; the only
+   way an entry leaves an account is an explicit confirmed delete by that
+   account's owner (recorded in deleted[]). Failed reads/writes, stale
+   tabs, logout, account switch, manifest failures and full localStorage
+   can never shrink an account list. Local caches are keyed per account;
+   installs while logged out wait in a pending pool and union-merge into
+   the account on next login. Every change keeps up to 10 backups inside
+   the account row itself for one-tap restore (union, never replace). */
+let sbSession = store.get("tbx.sbSession");
+let addonsOwner = store.get("tbx.addonsOwner") || (sbSession && sbSession.user_id) || null;
+let pendingAddons = store.get("tbx.addons.pending");
+if (pendingAddons === null) { const legacy = store.get("tbx.addons");
+  if (Array.isArray(legacy)) { pendingAddons = legacy; store.set("tbx.addons.pending", legacy); } }
+let serverBackups = [];
+const acctKey = uid => "tbx.addons.acct." + uid;
+const tombKey = uid => "tbx.addonsDeleted." + uid;
+function tombstones(uid) { return (uid && store.get(tombKey(uid))) || []; }
+let addons = (() => {
+  const acct = addonsOwner ? store.get(acctKey(addonsOwner)) : null;
+  if (Array.isArray(acct)) return acct;
+  if (Array.isArray(pendingAddons)) return pendingAddons.slice();
+  return null; /* never set on this origin */
+})();
 async function sbToken() {
   if (!sbSession) return null;
   try {
@@ -59,14 +82,15 @@ async function sbToken() {
       sbSession = null; store.del("tbx.sbSession"); return null; }
     sbSession = {refresh_token: j.refresh_token, user_id: j.user.id, email: j.user.email};
     store.set("tbx.sbSession", sbSession);
+    if (addonsOwner !== sbSession.user_id) { /* account switch: isolate caches */
+      addonsOwner = sbSession.user_id; store.set("tbx.addonsOwner", addonsOwner);
+      const acct = store.get(acctKey(addonsOwner));
+      addons = Array.isArray(acct) ? acct : [];
+      serverBackups = store.get("tbx.addonsBackups." + addonsOwner) || [];
+    }
     return j.access_token;
   } catch (e) { return null; }
 }
-/* --- safe addon sync: union merge, never shrink except explicit delete ---
-   A failed/empty-looking server read must never be written back over the
-   account: every push re-reads the server list first and writes the union.
-   Only deleteAddon() may remove an entry (tombstone in tbx.addonsDeleted). */
-let addonsDeleted = store.get("tbx.addonsDeleted") || [];
 function slimManifest(m) {
   if (!m || typeof m !== "object") return m;
   const o = {};
@@ -74,22 +98,40 @@ function slimManifest(m) {
     if (m[k] !== undefined) o[k] = m[k];
   return o;
 }
-function saveAddons() {
-  const slim = (addons || []).map(a => ({url: a.url, manifest: slimManifest(a.manifest)}));
-  if (store.set("tbx.addons", slim)) return true;
-  const mini = slim.map(a => ({url: a.url, manifest: {id: a.manifest.id, name: a.manifest.name,
-    version: a.manifest.version, types: a.manifest.types, resources: a.manifest.resources,
-    catalogs: a.manifest.catalogs, idPrefixes: a.manifest.idPrefixes}}));
-  return store.set("tbx.addons", mini);
+const slimList = list => (list || []).filter(a => a && a.url).map(a => ({url: a.url, manifest: slimManifest(a.manifest)}));
+function saveList(key, list) {
+  const slim = slimList(list);
+  if (store.set(key, slim)) return true;
+  const mini = slim.map(a => ({url: a.url, manifest: {id: a.manifest && a.manifest.id, name: a.manifest && a.manifest.name,
+    version: a.manifest && a.manifest.version, types: a.manifest && a.manifest.types,
+    resources: a.manifest && a.manifest.resources, catalogs: a.manifest && a.manifest.catalogs,
+    idPrefixes: a.manifest && a.manifest.idPrefixes}}));
+  if (store.set(key, mini)) return true;
+  return store.set(key, slim.map(a => ({url: a.url, manifest: {id: a.manifest && a.manifest.id, name: a.manifest && a.manifest.name}})));
 }
-function unionAddons(server, local) {
+function saveAddons() {
+  if (addonsOwner) return saveList(acctKey(addonsOwner), addons || []);
+  pendingAddons = (addons || []).slice();
+  return saveList("tbx.addons.pending", pendingAddons);
+}
+function savePending() { return saveList("tbx.addons.pending", pendingAddons || []); }
+function unionAddons(a, b, deleted) {
+  const del = new Set(deleted || []);
   const by = new Map();
-  for (const a of [...(server || []), ...(local || [])]) {
-    if (!a || !a.url || addonsDeleted.includes(a.url)) continue;
-    const prev = by.get(a.url);
-    by.set(a.url, prev ? {...prev, ...a, manifest: a.manifest || prev.manifest} : a);
+  for (const x of [...(a || []), ...(b || [])]) {
+    if (!x || !x.url || del.has(x.url)) continue;
+    const prev = by.get(x.url);
+    by.set(x.url, prev ? {...prev, ...x, manifest: x.manifest || prev.manifest} : x);
   }
   return [...by.values()];
+}
+function parseServerAddons(v) {
+  if (Array.isArray(v)) return {items: v, deleted: [], backups: []};
+  if (v && Array.isArray(v.items)) return {items: v.items,
+    deleted: Array.isArray(v.deleted) ? v.deleted : [],
+    backups: Array.isArray(v.backups) ? v.backups : []};
+  if (v === null || v === undefined) return {items: [], deleted: [], backups: []};
+  throw Error("bad addons format");
 }
 async function readServerAddons(token) {
   const r = await fetch(SB + "/rest/v1/torbox_vaults?select=addons&user_id=eq." + sbSession.user_id,
@@ -97,61 +139,126 @@ async function readServerAddons(token) {
   if (!r.ok) throw Error("HTTP " + r.status);
   const rows = await r.json();
   if (!Array.isArray(rows)) throw Error("bad rows");
-  if (!rows.length) return null; /* no vault row yet */
-  return Array.isArray(rows[0].addons) ? rows[0].addons : [];
+  if (!rows.length) return null; /* no vault row yet: never write */
+  return parseServerAddons(rows[0].addons);
+}
+const urlSet = list => new Set((list || []).map(a => a.url));
+function withBackup(server, merged) {
+  const before = [...urlSet(server.items)].sort().join("|");
+  const after = [...urlSet(merged)].sort().join("|");
+  let backups = (server.backups || []).slice();
+  if (before !== after && server.items.length) {
+    backups = [{at: new Date().toISOString(), items: slimList(server.items)},
+      ...backups.filter(b => [...urlSet(b.items)].sort().join("|") !== before)].slice(0, 10);
+  }
+  return backups;
 }
 async function syncPush(token, opts) {
+  opts = opts || {};
   token = token || await sbToken();
-  if (!token || !sbSession) return false;
+  if (!token || !sbSession) { updateSyncStatus(); return false; }
+  const uid = sbSession.user_id;
   try {
-    const server = await readServerAddons(token);
-    if (server === null) return false;
-    let merged = unionAddons(server, addons || []);
-    if (opts && opts.deletedUrl) merged = merged.filter(a => a.url !== opts.deletedUrl);
-    addons = merged; saveAddons();
-    const r = await fetch(SB + "/rest/v1/torbox_vaults?user_id=eq." + sbSession.user_id, {method: "PATCH",
-      headers: {apikey: SBK, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=minimal"},
-      body: JSON.stringify({addons: merged, updated_at: new Date().toISOString()})});
-    if (!r.ok) throw Error("HTTP " + r.status);
-    return true;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const server = await readServerAddons(token);
+      if (server === null) { updateSyncStatus("novault"); return false; }
+      const deleted = new Set([...(server.deleted || []), ...tombstones(uid)]);
+      if (opts.deletedUrl) deleted.add(opts.deletedUrl);
+      for (const u of opts.restoreUrls || []) deleted.delete(u);
+      const localAcct = store.get(acctKey(uid)) || [];
+      let merged = unionAddons(unionAddons(server.items, localAcct, [...deleted]),
+        unionAddons(addons || [], pendingAddons || [], [...deleted]), [...deleted]);
+      /* hard guard: nothing leaves the account except explicit deletes */
+      const mergedUrls = urlSet(merged);
+      const lost = server.items.filter(a => !mergedUrls.has(a.url) && !deleted.has(a.url));
+      if (lost.length) throw Error("refusing to shrink account addons");
+      if (server.items.length && !merged.length && !opts.deletedUrl) throw Error("refusing to empty account addons");
+      const backups = withBackup(server, merged);
+      addons = merged; saveAddons(); /* keep merged view even if the write fails */
+      const r = await fetch(SB + "/rest/v1/torbox_vaults?user_id=eq." + uid, {method: "PATCH",
+        headers: {apikey: SBK, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "return=minimal"},
+        body: JSON.stringify({addons: {v: 2, items: slimList(merged), deleted: [...deleted], backups},
+          updated_at: new Date().toISOString()})});
+      if (!r.ok) throw Error("HTTP " + r.status);
+      /* verify + heal a concurrent stale-tab write */
+      const after = await readServerAddons(token).catch(() => null);
+      if (after) {
+        const afterUrls = urlSet(after.items);
+        const missing = merged.filter(a => !afterUrls.has(a.url) && !deleted.has(a.url));
+        serverBackups = after.backups || backups;
+        if (missing.length && attempt === 0) { addons = merged; continue; }
+        addons = unionAddons(after.items, merged, [...deleted]);
+      } else { addons = merged; serverBackups = backups; }
+      store.set(tombKey(uid), [...deleted]);
+      store.set("tbx.addonsBackups." + uid, serverBackups);
+      pendingAddons = []; savePending(); saveAddons();
+      updateSyncStatus("linked");
+      return true;
+    }
+    return false;
   } catch (e) {
-    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة ولن تُكتب فوق حسابك.");
+    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك محفوظة ولن يُكتب شيء فوق حسابك، وستُدمج تلقائيًا عند نجاح الاتصال.");
     return false;
   }
 }
 async function syncPull() {
   const token = await sbToken();
-  if (!token) {
-    setSync("إضافاتك محفوظة على هذا الجهاز. سجّل دخولك بحسابك الخادمي من أيقونة الحساب عشان تنحفظ إضافاتك في حسابك وما تنحذف أبدًا.");
-    return;
-  }
+  if (!token) { updateSyncStatus(); return false; }
   try {
     const server = await readServerAddons(token);
-    if (server === null) { setSync("إضافاتك محفوظة على هذا الجهاز."); return; }
-    const merged = unionAddons(server, addons || []);
-    addons = merged; saveAddons();
-    if (merged.some(a => !server.some(x => x.url === a.url))) await syncPush(token);
-    setSync("إضافاتك محفوظة في حسابك الخادمي (" + (sbSession.email || "") + ") وتتزامن تلقائيًا.");
+    if (server === null) { updateSyncStatus("novault"); return false; }
+    const uid = sbSession.user_id;
+    const deleted = new Set([...(server.deleted || []), ...tombstones(uid)]);
+    const merged = unionAddons(unionAddons(server.items, store.get(acctKey(uid)) || [], [...deleted]),
+      unionAddons(addons || [], pendingAddons || [], [...deleted]), [...deleted]);
+    addons = merged; serverBackups = server.backups || [];
+    store.set("tbx.addonsBackups." + uid, serverBackups);
+    saveAddons();
+    const serverUrls = urlSet(server.items);
+    if (merged.some(a => !serverUrls.has(a.url)) || (pendingAddons || []).length) await syncPush(token);
+    else { pendingAddons = []; savePending(); }
+    updateSyncStatus("linked");
+    return true;
   } catch (e) {
-    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة.");
+    setSync("تعذّرت مزامنة الإضافات مع حسابك الآن؛ نسختك على الجهاز محفوظة وإضافات حسابك كما هي.");
+    return false;
   }
 }
-
-/* ---------- install / update / delete ---------- */
+function updateSyncStatus(state) {
+  const n = (addons || []).length, p = (pendingAddons || []).length;
+  if (state === "linked" && sbSession)
+    setSync("🔗 إضافاتك (" + n + ") مرتبطة بحسابك الخادمي (" + (sbSession.email || "") + ") ومحفوظة فيه؛ ما تنحذف بالمزامنة أو الخروج أو تغيير الجهاز، ولا ينقص منها شيء إلا حذف صريح منك.");
+  else if (state === "novault")
+    setSync("حسابك ما عنده خزنة بعد؛ إضافاتك (" + n + ") معلّقة على الجهاز وستُرتبط بحسابك فور إنشاء الخزنة وتسجيل الدخول.");
+  else if (sbSession)
+    setSync("🔗 إضافاتك مرتبطة بحسابك الخادمي (" + (sbSession.email || "") + ")؛ جارٍ المزامنة…");
+  else
+    setSync("⚠️ غير مسجّل دخول: إضافاتك (" + n + ") معلّقة على هذا الجهاز فقط ولم تُربط بحساب بعد. سجّل دخولك بحسابك الخادمي من أيقونة الحساب عشان ترتبط بحسابك وما تنحذف أبدًا.");
+}
 async function installAddon(url, quiet) {
   url = String(url || "").trim().replace(/^stremio:\/\//, "https://");
   if (!/^https:\/\//i.test(url)) throw Error("الصق رابط https ينتهي بـ manifest.json");
   if (!/manifest\.json($|\?)/.test(url)) url = url.replace(/\/?$/, "/manifest.json");
   const m = await fetchJSON(url);
   if (!m || !m.name || !m.resources) throw Error("هذا الرابط ليس إضافة Stremio صالحة");
-  addonsDeleted = addonsDeleted.filter(u => u !== url);
-  store.set("tbx.addonsDeleted", addonsDeleted);
-  addons = (addons || []).filter(a => a.url !== url);
-  addons.push({url, manifest: m});
-  saveAddons();
+  const token = await sbToken();
+  if (token && sbSession) {
+    const uid = sbSession.user_id;
+    store.set(tombKey(uid), tombstones(uid).filter(u => u !== url));
+    addons = unionAddons(addons || [], [{url, manifest: m}]);
+    saveAddons();
+    await syncPush(token, {restoreUrls: [url]});
+  } else {
+    pendingAddons = unionAddons(pendingAddons || [], [{url, manifest: m}]);
+    savePending();
+    addons = unionAddons(addons || [], [{url, manifest: m}]);
+    updateSyncStatus();
+    if (!quiet) toast("ثُبّتت " + m.name + " كمعلّقة على الجهاز؛ سجّل دخولك لربطها بحسابك");
+    scanCache.clear(); searchCache.clear();
+    return m;
+  }
+  if (!quiet) toast("تم تثبيت " + m.name + " وربطها بحسابك");
   scanCache.clear(); searchCache.clear();
-  await syncPush();
-  if (!quiet) toast("تم تثبيت " + m.name);
   return m;
 }
 async function updateAddons(manual) {
@@ -159,22 +266,65 @@ async function updateAddons(manual) {
   for (const a of addons || []) {
     try {
       const m = await fetchJSON(a.url);
-      if (JSON.stringify(m) !== JSON.stringify(a.manifest)) { a.manifest = m; changed++; }
-    } catch (e) {}
+      if (m && m.name && JSON.stringify(m) !== JSON.stringify(a.manifest)) { a.manifest = m; changed++; }
+    } catch (e) {} /* manifest failure keeps the addon, always */
   }
-  if (changed) { saveAddons(); scanCache.clear(); searchCache.clear(); await syncPush(); }
+  if (changed) { saveAddons(); await syncPush(); }
   if (manual) toast(changed ? "تم تحديث " + changed + " إضافة" : "إضافاتك محدّثة");
   return changed;
 }
 async function deleteAddon(a) {
-  if (!addonsDeleted.includes(a.url)) {
-    addonsDeleted.push(a.url);
-    store.set("tbx.addonsDeleted", addonsDeleted);
+  const name = (a.manifest && a.manifest.name) || a.url;
+  const token = await sbToken();
+  if (token && sbSession) {
+    if (!confirm("حذف «" + name + "» من حسابك نهائيًا؟ هذا هو الطريق الوحيد لنقص إضافات حسابك.")) return false;
+    const uid = sbSession.user_id;
+    const tomb = tombstones(uid);
+    if (!tomb.includes(a.url)) { tomb.push(a.url); store.set(tombKey(uid), tomb); }
+    addons = (addons || []).filter(x => x.url !== a.url);
+    saveAddons();
+    await syncPush(token, {deletedUrl: a.url});
+  } else {
+    if (!confirm("إزالة «" + name + "» من هذا الجهاز فقط؟ نسخة حسابك الخادمي تبقى كما هي ولا تنحذف.")) return false;
+    pendingAddons = (pendingAddons || []).filter(x => x.url !== a.url);
+    savePending();
+    addons = (addons || []).filter(x => x.url !== a.url);
+    if (addonsOwner) saveAddons();
   }
-  addons = (addons || []).filter(x => x !== a && x.url !== a.url);
-  saveAddons();
   scanCache.clear(); searchCache.clear();
-  await syncPush(null, {deletedUrl: a.url});
+  return true;
+}
+async function restoreBackup(i) {
+  const b = serverBackups[i];
+  if (!b || !Array.isArray(b.items)) return false;
+  const token = await sbToken();
+  if (!token) { toast("سجّل دخولك بحسابك أولًا لاسترجاع نسخة من حسابك"); return false; }
+  const uid = sbSession.user_id;
+  const urls = b.items.map(a => a.url);
+  store.set(tombKey(uid), tombstones(uid).filter(u => !urls.includes(u)));
+  addons = unionAddons(addons || [], b.items);
+  saveAddons();
+  const ok = await syncPush(token, {restoreUrls: urls});
+  toast(ok ? "تم استرجاع النسخة ودمجها في حسابك دون حذف أي إضافة حالية" : "تعذّر الاسترجاع الآن؛ إضافاتك كما هي");
+  scanCache.clear(); searchCache.clear();
+  return ok;
+}
+function backupSection() {
+  const wrap = el("div", {className: "tbx-backups"});
+  const list = serverBackups && serverBackups.length ? serverBackups
+    : (addonsOwner ? (store.get("tbx.addonsBackups." + addonsOwner) || []) : []);
+  if (!list.length) return wrap;
+  wrap.append(el("p", {className: "tbx-note", textContent: "🛟 نسخ احتياطية محفوظة داخل حسابك (الاسترجاع يدمج ولا يحذف الحالي):"}));
+  list.forEach((b, i) => {
+    const when = b.at ? new Date(b.at).toLocaleString("ar", {dateStyle: "medium", timeStyle: "short"}) : "";
+    wrap.append(el("div", {className: "tbx-addonrow"},
+      el("div", {className: "tbx-addoninfo"},
+        el("b", {textContent: "نسخة " + (b.items ? b.items.length : 0) + " إضافة"}),
+        el("small", {textContent: when})),
+      el("button", {type: "button", className: "tbx-btn", textContent: "استرجاع",
+        onclick: async ev => { ev.currentTarget.disabled = true; await restoreBackup(i); }})));
+  });
+  return wrap;
 }
 
 /* ---------- catalogs & search ---------- */
@@ -266,7 +416,7 @@ function renderRows(container) {
 function renderInstalled(container, afterChange) {
   if (!container) return;
   if (!(addons || []).length) {
-    container.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد إضافات مثبتة بعد."}));
+    container.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد إضافات مثبتة بعد."}), backupSection());
     return;
   }
   container.replaceChildren(...addons.map(a =>
@@ -276,7 +426,7 @@ function renderInstalled(container, afterChange) {
         el("small", {textContent: (a.manifest.version ? "v" + a.manifest.version + " · " : "") + resNames(a.manifest).join(" · ")})),
       el("button", {type: "button", className: "tbx-btn tbx-danger", textContent: "حذف",
         onclick: async ev => { ev.currentTarget.disabled = true; await deleteAddon(a);
-          renderInstalled(container, afterChange); if (afterChange) afterChange(); toast("حُذفت " + a.manifest.name); }}))));
+          renderInstalled(container, afterChange); if (afterChange) afterChange(); }}))), backupSection());
 }
 
 /* ---------- streams ---------- */
@@ -611,7 +761,7 @@ function init(opts) {
 
 window.TBX = {
   init, toast, searchInto, searchAddons, renderRows, renderInstalled, syncPull,
-  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons, deleteAddon,
+  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons, deleteAddon, restoreBackup, updateSyncStatus,
   get addons() { return addons || []; },
   get syncText() { return syncText; }
 };

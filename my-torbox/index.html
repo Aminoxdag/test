@@ -157,7 +157,7 @@ dialog::backdrop{background:rgba(0,0,0,.74)}
 <dialog id="addonBox"><div class="dh"><h2 id="aTitle" dir="auto"></h2><button type="button" data-close aria-label="إغلاق">✕</button></div><p id="aDesc" class="meta"></p><select id="episodes" aria-label="اختر الحلقة" hidden></select><div id="streams"></div></dialog>
 <div id="toast" role="status" hidden></div>
 
-<script src="../torbox-addons.js?v=20261227-5"></script>
+<script src="../torbox-addons.js?v=20261227-6"></script>
 <script>
 "use strict";
 const API="https://torbox-api.aminox-dag.workers.dev/v1/api",VAULT="tbx.vault",DEVICE_DB="tbx.device",DEVICE_STORE="vault",DEVICE_ENTRY="api-key",$=i=>document.getElementById(i);
@@ -342,8 +342,11 @@ $("sbSignup").onclick=async e=>{const b=e.currentTarget;b.disabled=true;
   const ses=await sbFetch("/auth/v1/signup",{method:"POST",body:JSON.stringify({email,password:pw})});
   if(!ses.access_token)throw Error("تم إنشاء الحساب. أكّد إيميلك من رسالة التأكيد ثم سجّل الدخول.");
   const vault=await encryptVault(pw,key);
+  /* preserve this account's addons explicitly: signup/upsert must never wipe them */
+  let keepAddons; try{const ex=await sbFetch("/rest/v1/torbox_vaults?select=addons&user_id=eq."+ses.user.id,{},ses.access_token);
+   if(ex.length&&ex[0].addons!=null)keepAddons=ex[0].addons}catch{}
   await sbFetch("/rest/v1/torbox_vaults",{method:"POST",headers:{Prefer:"resolution=merge-duplicates"},
-   body:JSON.stringify({user_id:ses.user.id,vault,updated_at:new Date().toISOString()})},ses.access_token);
+   body:JSON.stringify({user_id:ses.user.id,vault,...(keepAddons!==undefined?{addons:keepAddons}:{}),updated_at:new Date().toISOString()})},ses.access_token);
   store.set("tbx.sbSession",{refresh_token:ses.refresh_token,user_id:ses.user.id,email});toast("تم إنشاء حسابك الخادمي وربط TorBox");
   await serverEnter(pw,$("sbRemember").checked)}
  catch(x){key="";$("authErr").textContent=x.message||"تعذّر إنشاء الحساب."}finally{b.disabled=false}};
