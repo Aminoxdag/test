@@ -387,6 +387,9 @@ body .tbx-dposter{background:#111114;border-radius:14px}
 body #tbxToast{background:#1c1c22;color:#f5f5f7;border-radius:999px}
 
 /* ===== floating search/filter + floating bottom tabs (Ooi 2026-12-28) ===== */
+/* compact video-only hero: no title/logo, no long black gap before search */
+#hero{height:clamp(150px,22svh,190px);margin-bottom:10px;border-radius:0 0 24px 24px}
+@media(min-width:760px){#hero{height:240px}}
 header h1::before{content:none}
 #hero .htitle{display:none}
 main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
@@ -1307,7 +1310,7 @@ function heroVisible() {
 }
 function heroSync() {
   if (heroVisible() && !document.hidden && heroAllowed()) {
-    if (!HERO.playing && !HERO.armT) HERO.armT = setTimeout(() => { HERO.armT = null; if (heroVisible() && !document.hidden && heroAllowed()) heroStart(); }, 700);
+    if (!HERO.playing && !HERO.armT) HERO.armT = setTimeout(() => { HERO.armT = null; if (heroVisible() && !document.hidden && heroAllowed()) heroStart(); }, 120);
   } else heroStop();
 }
 function heroStop() {
@@ -1349,7 +1352,7 @@ function heroPrepare(v, url, timeout) {
       if (isFinite(d) && d > 25) { try { v.currentTime = d * 0.05 + Math.random() * Math.max(1, d - 20 - d * 0.05); } catch (e) {} }
       else if (isFinite(d) && d > 2) { try { v.currentTime = Math.random() * Math.max(0.1, d - 1); } catch (e) {} }
     };
-    v.oncanplay = () => finish(true);
+    v.oncanplay = () => finish(true); v.onseeked = () => finish(true);
     v.muted = true; v.playsInline = true; v.preload = 'auto'; v.referrerPolicy = 'no-referrer'; v.removeAttribute('controls');
     v.src = url; v.load();
   });
@@ -1358,7 +1361,7 @@ function heroPrepare(v, url, timeout) {
    canplay wins; the loser keeps loading as the next preload. Both fail -> retry. */
 function heroRace(gen) {
   /* Single-clip start: half the video bandwidth of the old 2-clip race. */
-  return heroPrepare(HERO.vids[0], heroPick(), 8000).then(ok => ok ? {idx:0, ok} : null);
+  return heroPrepare(HERO.vids[0], heroPick(), 5000).then(ok => ok ? {idx:0, ok} : null);
 }
 async function heroSegment(gen, first) {
   if (gen !== HERO.gen) return;
