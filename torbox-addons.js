@@ -477,6 +477,7 @@ function mountAddonsPage(root) {
     upd.onclick = async () => { upd.disabled = true; await updateAddons(true); refresh(); upd.disabled = false; };
   }
   refresh();
+  if (readyP) readyP.then(() => { const se = root.querySelector("[data-tbx-sync]"); if (se && syncText) se.textContent = syncText; refresh(); });
 }
 
 /* ---------- styles (test design) ---------- */
