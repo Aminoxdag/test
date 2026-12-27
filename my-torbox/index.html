@@ -237,196 +237,136 @@ function parse(n){
  return{t:t||raw,sub:[date||y,q].filter(Boolean).join("  "),q,y,date,studio:studioName}}
 const parsed=x=>x._p||(x._p=parse(x.name||""));
 
-/* ===== Thumbnails captured from inside each video itself =====
-   No title guessing: a hidden <video> loads the item through the owner's
-   torbox-api Worker (/frame byte-range proxy with CORS, since TorBox CDN
-   links send no CORS headers), seeks into the film, and the frame is drawn
-   to canvas and cached in IndexedDB on this device. */
-store.del("tbx.posters.v1"); /* one-time: drop old title-matched posters */
-const FRAME_API="https://torbox-api.aminox-dag.workers.dev/frame",THUMB_NONE_TTL=3*24*36e5;
-let thumbGen=0,thumbQueue=[],thumbQueued=new Set(),thumbActive=0,thumbObserver=null;
-const THUMB_SETTLE=900,THUMB_CONCURRENCY=2,thumbVisible=new Map(),thumbChecking=new Set(),thumbTokens=new Map();
-let thumbSettleTimer=null,thumbScrolling=false,thumbLastY=0,thumbLastT=0;
-const thumbUrls=new Map(),thumbNone=new Map();
-const thumbFile=x=>videos(x).slice().sort((a,b)=>(b.size||0)-(a.size||0))[0]||null;
-const tkey=x=>{const f=thumbFile(x);return f?x.kind+":"+x.id+":"+f.id:""};
-function thumbDb(){return new Promise((resolve,reject)=>{
- const r=indexedDB.open("tbx.thumbs",1);
- r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("thumbs"))r.result.createObjectStore("thumbs")};
- r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
-async function thumbStore(mode,fn){const db=await thumbDb();return new Promise((resolve,reject)=>{
- const tx=db.transaction("thumbs",mode);let out;
- try{out=fn(tx.objectStore("thumbs"))}catch(e){db.close();return reject(e)}
- tx.oncomplete=()=>{db.close();resolve(out&&out.result!==undefined?out.result:out)};
- tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error)}})}
-const thumbGet=k=>thumbStore("readonly",s=>s.get(k)).catch(()=>null);
-const thumbPut=(k,v)=>thumbStore("readwrite",s=>s.put(v,k)).catch(()=>{});
-function thumbFor(x){
- const k=tkey(x);if(!k)return null;
- if(thumbUrls.has(k))return thumbUrls.get(k);
- const none=thumbNone.get(k);
- if(none&&Date.now()-none<THUMB_NONE_TTL)return null;
+/* ===== External posters for torrent films only =====
+   Web downloads never get a thumbnail. Torrent items are matched strictly
+   against ThePornDB (studio/title/date/performer) or TMDB (title/year).
+   API keys are read at runtime from the owner's existing test/movies pages;
+   no new key is stored in this file. */
+try{indexedDB.deleteDatabase("tbx.thumbs")}catch{} /* one-time cleanup of the removed feature cache */
+const POSTER_CACHE="tbx.posters.v2",POSTER_NONE_TTL=7*24*36e5,POSTER_CONCURRENCY=3;
+let posterCache=store.get(POSTER_CACHE)||{},posterQueue=[],posterQueued=new Set(),posterActive=0,posterGen=0,posterDone=0,posterTotal=0;
+const posterUrls=new Map();
+const pkey=x=>x.kind==="torrents"?"torrents:"+x.id+":"+(x.name||""):"";
+const norm=v=>String(v||"").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g," ").trim();
+const words=v=>new Set(norm(v).split(" ").filter(w=>w.length>1));
+function titleScore(a,b){
+ const A=norm(a),B=norm(b);if(!A||!B)return 0;
+ if(A===B)return 100;
+ if(A.includes(B)||B.includes(A))return 82;
+ const wa=words(a),wb=words(b);let hit=0;wa.forEach(w=>{if(wb.has(w))hit++});
+ return wa.size?Math.round(70*hit/Math.max(wa.size,wb.size)):0}
+function posterFor(x){
+ if(x.kind!=="torrents")return null;
+ const k=pkey(x);
+ if(posterUrls.has(k))return posterUrls.get(k);
+ const c=posterCache[k];
+ if(c&&c.url){posterUrls.set(k,c.url);return c.url}
+ if(c&&c.none&&Date.now()-c.none<POSTER_NONE_TTL)return null;
  return undefined}
-function applyThumb(x,url){
- const k=tkey(x);if(url)thumbUrls.set(k,url);
+function savePoster(x,url){
+ const k=pkey(x);if(!k)return;
+ posterCache[k]=url?{url,at:Date.now()}:{none:Date.now()};
+ const keys=Object.keys(posterCache);
+ if(keys.length>600)keys.sort((a,b)=>(posterCache[a].at||posterCache[a].none||0)-(posterCache[b].at||posterCache[b].none||0)).slice(0,keys.length-600).forEach(k2=>delete posterCache[k2]);
+ store.set(POSTER_CACHE,posterCache);
+ if(url)applyPoster(x,url)}
+function applyPoster(x,url){
+ const k=pkey(x);posterUrls.set(k,url);
  document.querySelectorAll(".card").forEach(card=>{
-  if(card.dataset.tkey!==k||card.querySelector(".poster")||!url)return;
-  const img=el("img",{className:"poster",alt:"",loading:"lazy",src:url});
+  if(card.dataset.pkey!==k||card.querySelector(".poster"))return;
+  const img=el("img",{className:"poster",alt:"",loading:"lazy",referrerPolicy:"no-referrer",src:url});
   img.onerror=()=>{img.remove();card.classList.remove("hasPoster")};
   card.querySelector(".cover").prepend(img);card.classList.add("hasPoster")})}
-function thumbProgress(){
- const elp=$("posterProg");if(!elp)return;
- elp.classList.toggle("on",thumbActive>0);
- if(thumbActive>0)elp.textContent=thumbActive===1?"جارٍ التقاط صورة الفيلم الظاهر…":"جارٍ التقاط صور الأفلام الظاهرة… "+thumbActive}
-const waitEvent=(v,name,ms,token)=>new Promise((resolve,reject)=>{
- const t=setTimeout(()=>{cleanup();reject(Error("timeout"))},ms);
- const ok=()=>{cleanup();resolve()},bad=()=>{cleanup();reject(Error(token&&token.aborted?"aborted":"media"))};
- const cleanup=()=>{clearTimeout(t);v.removeEventListener(name,ok);v.removeEventListener("error",bad);if(token)token.rejecters.delete(bad)};
- if(token){if(token.aborted)return reject(Error("aborted"));token.rejecters.add(bad)}
- v.addEventListener(name,ok);v.addEventListener("error",bad)});
-function frameBrightness(ctx,w,h){
- try{const d=ctx.getImageData(0,0,w,h).data;let sum=0,n=0;
-  for(let i=0;i<d.length;i+=64){sum+=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];n++}
-  return n?sum/n:0}catch{return 255}}
-async function captureFrame(x,token){
- const f=thumbFile(x);if(!f||!ready(x))throw Error("notready");
- const v=document.createElement("video");
- v.muted=true;v.playsInline=true;v.preload="metadata";v.crossOrigin="anonymous";
- v.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;inset-inline-start:0";
- document.body.append(v);
- if(token)token.video=v;
- try{
-  const u=new URL(FRAME_API);
-  u.searchParams.set("token",key);u.searchParams.set("kind",x.kind);
-  u.searchParams.set("id",x.id);u.searchParams.set("file",f.id);
-  v.src=u.href;
-  await waitEvent(v,"loadedmetadata",25000,token);
-  const dur=isFinite(v.duration)&&v.duration>0?v.duration:0;
-  if(!dur||!v.videoWidth)throw Error("noduration");
-  const spots=[Math.max(8,dur*0.1),dur*0.3,Math.min(30,dur*0.5),dur*0.5,3]
-   .map(s=>Math.min(Math.max(s,0.5),Math.max(0.5,dur-1)))
-   .filter((s,i,a)=>a.findIndex(o=>Math.abs(o-s)<2)===i);
-  const W=360,H=540,canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
-  const ctx=canvas.getContext("2d",{willReadFrequently:true});
-  let blob=null;
-  for(const spot of spots){
-   v.currentTime=spot;
-   await waitEvent(v,"seeked",20000,token);
-   if(token&&token.aborted)throw Error("aborted");
-   if(v.readyState<2)await waitEvent(v,"canplay",10000,token).catch(e=>{if(token&&token.aborted)throw e});
-   const scale=Math.max(W/v.videoWidth,H/v.videoHeight),
-    sw=W/scale,sh=H/scale,sx=(v.videoWidth-sw)/2,sy=(v.videoHeight-sh)/2;
-   ctx.drawImage(v,sx,sy,sw,sh,0,0,W,H);
-   if(frameBrightness(ctx,W,H)<14&&spot!==spots[spots.length-1])continue; /* near-black frame: try later */
-   blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",0.78));
-   if(blob)break}
-  if(!blob)throw Error("noblob");
-  return blob;
- }finally{v.pause();v.removeAttribute("src");v.load();v.remove()}}
-/* Strict visible-only capture. Nothing starts while the page is moving:
-   a capture may begin only after scrolling has fully stopped for
-   THUMB_SETTLE ms, only for a card at least 60% inside the viewport at
-   that moment, at most THUMB_CONCURRENCY at a time. Any scroll cancels
-   the pending queue; a fast scroll also aborts captures already running.
-   There is no queue that accumulates across scrolls or renders. */
-function thumbDist(card){
- const r=card.getBoundingClientRect();
- return Math.abs((r.top+r.height/2)-innerHeight/2)}
-function cardOnScreen(card){
- if(!card.isConnected)return false;
- const r=card.getBoundingClientRect();
- if(r.height<=0||r.bottom<=0||r.top>=innerHeight)return false;
- const vis=Math.min(r.bottom,innerHeight)-Math.max(r.top,0);
- return vis/r.height>=0.6}
-async function loadCachedThumb(x){
- const k=tkey(x);if(!k||thumbFor(x)!==undefined||thumbChecking.has(k))return;
- thumbChecking.add(k);
- try{
-  const cached=await thumbGet(k);
-  if(cached&&cached.blob)applyThumb(x,URL.createObjectURL(cached.blob));
-  else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL)thumbNone.set(k,cached.none);
- }finally{thumbChecking.delete(k)}}
-function cancelThumbQueue(){
- thumbQueue=[];thumbQueued.clear();
- clearTimeout(thumbSettleTimer);thumbSettleTimer=null}
-function abortThumbCaptures(){
- for(const token of thumbTokens.values()){
-  token.aborted=true;
-  for(const r of [...token.rejecters])r();
-  const v=token.video;
-  if(v){try{v.pause();v.removeAttribute("src");v.load()}catch{}}}}
-function scheduleThumbSettle(){
- clearTimeout(thumbSettleTimer);
- thumbSettleTimer=setTimeout(()=>{thumbSettleTimer=null;thumbScrolling=false;settleThumbs()},THUMB_SETTLE)}
-function settleThumbs(){
- if(thumbScrolling||demo||!key)return;
- /* Only cards on screen right now, nearest the centre, at most 2 new. */
- const cands=[...thumbVisible.values()]
-  .filter(({x,card})=>cardOnScreen(card)&&ready(x)&&thumbFor(x)===undefined&&!thumbQueued.has(tkey(x))&&!thumbTokens.has(tkey(x)))
-  .sort((a,b)=>thumbDist(a.card)-thumbDist(b.card))
-  .slice(0,Math.max(0,THUMB_CONCURRENCY-thumbActive));
- for(const {x} of cands){thumbQueued.add(tkey(x));thumbQueue.push(x)}
- runThumbs()}
-function onThumbVisible(card){
- const x=card._thumbItem,k=tkey(x);if(!k)return;
- thumbVisible.set(k,{x,card});
- loadCachedThumb(x)} /* cached frames show at once; capture waits for settle */
-function onThumbHidden(card){
- const k=tkey(card._thumbItem);if(!k)return;
- thumbVisible.delete(k);
- if(thumbQueued.delete(k))thumbQueue=thumbQueue.filter(x=>tkey(x)!==k)}
-function observeThumbs(){
- if(thumbObserver)thumbObserver.disconnect();
- cancelThumbQueue();thumbVisible.clear();
- thumbObserver=new IntersectionObserver(entries=>{
-  for(const e of entries){
-   if(e.isIntersecting&&e.intersectionRatio>=0.6)onThumbVisible(e.target);
-   else onThumbHidden(e.target)}},
-  {root:null,rootMargin:"0px",threshold:[0,0.6,1]});
- document.querySelectorAll("#list .card").forEach(c=>thumbObserver.observe(c));
- /* First paint / search / sort: nothing starts until the view settles. */
- thumbScrolling=true;scheduleThumbSettle()}
-addEventListener("scroll",()=>{
- const now=performance.now(),y=scrollY;
- const dt=now-thumbLastT,dy=Math.abs(y-thumbLastY);
- thumbLastY=y;thumbLastT=now;
- thumbScrolling=true;
- cancelThumbQueue(); /* pending work from the previous position dies now */
- if(dt>0&&dy/dt>1.2)abortThumbCaptures(); /* fast scroll: stop at once */
- scheduleThumbSettle()},{passive:true});
-async function runThumbs(){
- while(thumbActive<THUMB_CONCURRENCY&&thumbQueue.length&&key&&!thumbScrolling){
-  const x=thumbQueue.shift(),k=tkey(x);
-  thumbQueued.delete(k);
-  const vis=thumbVisible.get(k);
-  if(!vis||!cardOnScreen(vis.card)||thumbFor(x)!==undefined)continue;
-  const token={aborted:false,video:null,rejecters:new Set()};
-  thumbTokens.set(k,token);
-  thumbActive++;thumbProgress();
+function posterProgress(){
+ const e=$("posterProg");if(!e)return;
+ const on=posterActive>0||posterQueue.length>0;
+ e.classList.toggle("on",on);
+ if(on)e.textContent="جارٍ جلب صور أفلام التورنت… "+posterDone+" من "+posterTotal}
+let keysPromise=null;
+function existingKeys(){
+ if(keysPromise)return keysPromise;
+ keysPromise=(async()=>{
+  let tpdb="",tmdb="";
+  try{const saved=JSON.parse(localStorage.getItem("vmf-v1")||"{}");tpdb=(saved.token||"").trim()}catch{}
+  if(!tpdb)try{const h=await(await fetch("../",{cache:"force-cache"})).text();
+   tpdb=(h.match(/DEFAULT_TOKEN\s*=\s*['"]([^'"]+)['"]/)||[])[1]||""}catch{}
+  try{const h=await(await fetch("../../movies/",{cache:"force-cache"})).text();
+   tmdb=(h.match(/TMDB_API_KEY\s*=\s*['"]([^'"]+)['"]/)||[])[1]||""}catch{}
+  return{tpdb,tmdb}})();
+ return keysPromise}
+const STUDIO_IDS={Vixen:3372,Blacked:200,BlackedRaw:202,Tushy:3417,TushyRaw:247,Deeper:3373,Slayed:6103,Milfy:20082,Wifey:46616,TabooHeat:6046,HussiePass:2370,SeeHimFuck:3391};
+async function tpdbPoster(x,token){
+ const p=parsed(x);
+ const params=new URLSearchParams({q:p.t,per_page:"25"});
+ if(p.studio&&STUDIO_IDS[p.studio])params.set("site_id",STUDIO_IDS[p.studio]);
+ const r=await fetch("https://api.theporndb.net/scenes?"+params,{headers:{Authorization:"Bearer "+token,Accept:"application/json"}});
+ if(!r.ok)throw Error("tpdb "+r.status);
+ const d=await r.json(),rows=d.data||[];
+ let best=null;
+ for(const c of rows){
+  const img=c.background?.large||c.background?.full||c.poster||c.image||c.posters?.large;
+  if(!img||!/^https?:\/\//i.test(img))continue;
+  let score=titleScore(p.t,c.title);
+  if(score<70)continue;
+  const siteOk=!p.studio||norm(c.site?.name)===norm(p.studio)||String(c.site?.id)===String(STUDIO_IDS[p.studio]);
+  if(p.studio&&!siteOk)continue;
+  if(p.studio)score+=15;
+  const cdate=String(c.date||"").slice(0,10);
+  if(p.date){if(cdate===p.date)score+=25;else if(cdate)continue}
+  const perf=(c.performers||[]).map(v=>v.name||v).filter(Boolean);
+  if(perf.some(n=>norm(p.t).includes(norm(n))))score+=10;
+  if(!best||score>best.score)best={score,url:img}}
+ return best&&best.score>=95?best.url:null}
+async function tmdbPoster(x,apiKey){
+ const p=parsed(x);
+ const params=new URLSearchParams({api_key:apiKey,query:p.t,include_adult:"false"});
+ if(p.y)params.set("year",p.y);
+ const r=await fetch("https://api.themoviedb.org/3/search/movie?"+params);
+ if(!r.ok)throw Error("tmdb "+r.status);
+ const d=await r.json(),rows=(d.results||[]).filter(c=>c.poster_path);
+ let best=null,second=0;
+ for(const c of rows){
+  let score=titleScore(p.t,c.title);
+  if(norm(c.original_title)===norm(p.t))score=Math.max(score,100);
+  const cy=String(c.release_date||"").slice(0,4);
+  if(p.y){if(cy===p.y)score+=25;else continue}
+  if(!best||score>best.score){second=best?best.score:0;best={score,url:"https://image.tmdb.org/t/p/w500"+c.poster_path}}
+  else second=Math.max(second,score)}
+ return best&&best.score>=95&&best.score>second?best.url:null}
+async function fetchPoster(x){
+ const p=parsed(x),adult=!!p.studio||/\bxxx\b/i.test(x.name||"");
+ const keys=await existingKeys();
+ if(adult)return keys.tpdb?tpdbPoster(x,keys.tpdb):null;
+ return keys.tmdb?tmdbPoster(x,keys.tmdb):null}
+function queuePosters(priority){
+ if(demo)return;
+ const seen=new Set(),ordered=[];
+ for(const x of[...(priority||[]),...items]){
+  if(x.kind!=="torrents")continue; /* web downloads: no thumbnail, no request */
+  const k=pkey(x);if(seen.has(k))continue;seen.add(k);
+  if(posterFor(x)===undefined&&!posterQueued.has(k))ordered.push(x)}
+ /* Shown torrent films first, then the rest of the torrent library. */
+ const fresh=ordered.filter(x=>!posterQueued.has(pkey(x)));
+ posterQueue=[...fresh,...posterQueue.filter(x=>!fresh.includes(x))];
+ fresh.forEach(x=>posterQueued.add(pkey(x)));
+ posterTotal+=fresh.length;posterProgress();runPosters()}
+async function runPosters(){
+ while(posterActive<POSTER_CONCURRENCY&&posterQueue.length){
+  const x=posterQueue.shift(),k=pkey(x);posterQueued.delete(k);
+  if(posterFor(x)!==undefined){posterDone++;continue}
+  posterActive++;posterProgress();
+  const gen=posterGen;
   (async()=>{
-   const gen=thumbGen;
-   try{
-    const cached=await thumbGet(k);
-    if(cached&&cached.blob)applyThumb(x,URL.createObjectURL(cached.blob));
-    else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL)thumbNone.set(k,cached.none);
-    else if(gen===thumbGen&&key&&!token.aborted&&!thumbScrolling){
-     const blob=await captureFrame(x,token);
-     if(token.aborted)throw Error("aborted");
-     await thumbPut(k,{blob,at:Date.now()});
-     applyThumb(x,URL.createObjectURL(blob))}}
-   catch(e){
-    /* Aborted by scrolling is not a failure: never cache it as none. */
-    if(gen===thumbGen&&!token.aborted){thumbNone.set(k,Date.now());thumbPut(k,{none:Date.now()})}}
-   thumbTokens.delete(k);
-   thumbActive--;thumbProgress();
-   /* Still standing on the same screen: the next visible cards may go. */
-   if(!thumbScrolling)scheduleThumbSettle()})()}}
+   try{const url=await fetchPoster(x);if(gen===posterGen)savePoster(x,url)}
+   catch{/* network/rate limit: retry next visit, never cache as none */}
+   finally{posterActive--;posterDone++;posterProgress();runPosters()}})()}}
+function cancelPosters(){posterGen++;posterQueue=[];posterQueued.clear();posterDone=0;posterTotal=0;posterProgress()}
 
 function card(x,idx){
  const n=x.name||"بدون اسم",p=parsed(x),ok=ready(x);
  const cover=el("span",{className:"cover"},
   el("span",{className:"letter",textContent:(p.studio||p.t||"?")[0]||"?"}));
- const cached=thumbFor(x),posterUrl=typeof cached==="string"?cached:"";
+ const cached=posterFor(x),posterUrl=typeof cached==="string"?cached:"";
  if(posterUrl){const img=el("img",{className:"poster",alt:"",loading:idx<6?"eager":"lazy",fetchPriority:idx<6?"high":"auto",referrerPolicy:"no-referrer",src:posterUrl});
   img.onerror=()=>{img.remove();b.classList.remove("hasPoster")};cover.prepend(img)}
  if(p.q)cover.append(el("span",{className:"q",textContent:p.q}));
@@ -439,7 +379,7 @@ function card(x,idx){
  const b=el("button",{type:"button",className:"card"+(x.airlocked?" locked":"")+(posterUrl?" hasPoster":""),title:n,
   ariaLabel:p.t+(x.airlocked?" — محفوظ دائمًا في AirLock":"")},
   cover,el("span",{className:"title",textContent:p.t,dir:"auto"}));
- b.dataset.tkey=tkey(x);b._thumbItem=x;
+ b.dataset.pkey=pkey(x);
  b.onclick=()=>open(x);
  return b}
 function render(){
@@ -466,7 +406,7 @@ function render(){
  $("resCount").textContent=filtering?(out.length+" من "+items.length):(items.length+" فيلمًا");
  const page=out.slice(0,shown);
  $("list").replaceChildren(...page.map((x,i)=>card(x,i)));
- observeThumbs();
+ queuePosters(page);
  if(!out.length){
   const empty=el("div",{className:"empty"},
    el("b",{textContent:items.length?"لا توجد نتائج مطابقة":"مكتبتك فارغة"}),
@@ -525,7 +465,7 @@ $("copyBtn").onclick=async()=>{if(!cur?.url)return toast("الرابط غير ج
 $("vlcBtn").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=org.videolan.vlc;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 $("vlc").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=com.quantummpv.app;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 function enter(){$("auth").hidden=true;$("app").hidden=false;idle=Date.now();document.querySelectorAll("form").forEach(f=>f.reset());$("rememberUnlock").checked=rememberOnDevice;load()}
-function lockNow(){thumbGen++;cancelThumbQueue();abortThumbCaptures();if(thumbObserver)thumbObserver.disconnect();thumbVisible.clear();thumbProgress();key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
+function lockNow(){cancelPosters();key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
 function authMode(){const has=!!(store.get(VAULT)||store.get("torbox-vault-v1"));$("setup").hidden=has;$("unlock").hidden=!has;$("rememberUnlock").checked=rememberOnDevice;$("authErr").textContent=""}
 async function forget(){if(!confirm("حذف المفتاح المشفّر من هذا الجهاز؟"))return;try{await deviceRemove()}catch{return toast("تعذّر حذف التذكّر التلقائي. أعد المحاولة.")}rememberOnDevice=false;store.del(VAULT);store.del("torbox-vault-v1");store.del("tbx.last");lockNow()}
 $("setup").onsubmit=async e=>{e.preventDefault();const pw=$("pw1").value;
