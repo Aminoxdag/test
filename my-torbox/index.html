@@ -58,16 +58,16 @@ header h1{font-size:24px;margin:0}
 .card.locked .cover{background:linear-gradient(160deg,#6b5016,#2e2108 62%,#1c1404);border-color:#d9a93c}
 .card.locked .letter{color:rgba(255,224,150,.28)}
 .card.locked .title{color:#ffe9b0}
-.bigLock{position:absolute;top:50%;left:50%;transform:translate(-50%,-58%);width:88px;height:88px;border-radius:50%;background:#f0c24b;border:3px solid #ffe9b0;box-shadow:0 10px 30px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;color:#3a2a05;z-index:2}
+.bigLock{position:absolute;bottom:46px;inset-inline-end:10px;width:58px;height:58px;border-radius:50%;background:#f0c24b;border:3px solid #ffe9b0;box-shadow:0 10px 30px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;color:#3a2a05;z-index:2}
 .cover:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 78% 12%,rgba(245,240,230,.20),transparent 34%),linear-gradient(0deg,rgba(0,0,0,.72),transparent 58%)}
 .poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
-.card.hasPoster .bigLock{top:auto;left:auto;bottom:46px;inset-inline-end:10px;transform:none;width:58px;height:58px;border-width:2px}
-.card.hasPoster .bigLock .ic.lg{width:32px;height:32px}
-#posterProg{display:none;margin:0 0 12px;color:#a8a29a;font-size:13px;font-weight:700}
+.card.hasPoster .bigLock{border-width:2px}
+.bigLock .ic.lg{width:32px;height:32px}
+#posterProg{display:none;margin:0 0 12px;color:#a8a29a;font-size:13px;font-weight:700;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
 #posterProg.on{display:block}
 .letter{font-size:104px;font-weight:900;color:rgba(245,240,230,.16);line-height:1;transform:translateY(-18px)}
-.cover .studio{position:absolute;right:12px;bottom:12px;left:12px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#f5f0e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
-.q{position:absolute;top:10px;inset-inline-start:10px;background:#f5f0e6;color:#050505;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:900;z-index:3}
+.cover .studio{position:absolute;right:12px;bottom:12px;left:64px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#f5f0e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:start}
+.q{position:absolute;bottom:10px;inset-inline-end:10px;background:#f5f0e6;color:#050505;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:900;z-index:3}
 .lockBadge{position:absolute;top:10px;inset-inline-end:10px;background:#f0c24b;color:#171204;border:1px solid #ffe9b0;border-radius:999px;padding:3px 7px;font-size:10.5px;font-weight:900;white-space:nowrap;z-index:3;display:inline-flex;align-items:center;gap:4px;line-height:1.3}
 .ring{position:absolute;bottom:38px;inset-inline-start:10px;background:rgba(0,0,0,.72);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:800;z-index:3;color:#f5f0e6}
 .title{font-size:16px;font-weight:750;line-height:1.35;margin:10px 2px 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:43px}
@@ -237,128 +237,124 @@ function parse(n){
  return{t:t||raw,sub:[date||y,q].filter(Boolean).join("  "),q,y,date,studio:studioName}}
 const parsed=x=>x._p||(x._p=parse(x.name||""));
 
-/* ===== Posters for every library film (ThePornDB matching, cached on device) ===== */
-const POSTER_LS="tbx.posters.v1",POSTER_NONE_TTL=7*24*36e5;
-let posterCache=store.get(POSTER_LS)||{},posterSaveT=null,posterGen=0,posterQueue=[],posterQueued=new Set(),posterRunning=false,posterDone=0,posterTotal=0,tpdbTok="";
-const pkey=x=>(x.name||"").toLowerCase().replace(/\s+/g," ").trim();
-function savePosters(){if(posterSaveT)return;posterSaveT=setTimeout(()=>{posterSaveT=null;store.set(POSTER_LS,posterCache)},400)}
-const normW=s=>(s||"").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g,"").replace(/['’]/g,"").replace(/[^a-z0-9]+/g," ").trim();
-const STOP=new Set(["the","a","an","and","of","to","in","on","with","for","part","vol","xxx"]);
-const words=s=>normW(s).split(" ").filter(w=>w&&!STOP.has(w));
-function titleScore(a,b){
- const A=new Set(words(a)),B=new Set(words(b));if(!A.size||!B.size)return 0;
- let hit=0;A.forEach(w=>{if(B.has(w))hit++});
- const f1=2*hit/(A.size+B.size),na=normW(a),nb=normW(b);
- return Math.max(f1,(na&&nb&&(na.includes(nb)||nb.includes(na)))?0.95:0)}
-const STUDIO_ALIAS={blacked:["blacked"],blackedraw:["blackedraw","blacked raw"],hussiepass:["hussiepass","hussie pass"],seehimfuck:["seehimfuck","see him fuck"],tabooheat:["tabooheat","taboo heat"],tushyraw:["tushyraw","tushy raw"],tushy:["tushy"],deeper:["deeper"],vixen:["vixen"],slayed:["slayed"],milfy:["milfy"],wifey:["wifey"]};
-function studioMatch(want,scene){
- if(!want)return 0;const site=scene.site||scene.studio||{},names=[site.name,site.short_name,site.slug].filter(Boolean).map(normW);
- if(!names.length)return 0;
- const aliases=STUDIO_ALIAS[normW(want).replace(/ /g,"")]||[normW(want)];
- return names.some(n=>aliases.includes(n))?1:-1}
-function pickPosterUrl(sc){
- const norm=u=>{if(typeof u!=="string")return"";u=u.trim();if(u.startsWith("//"))return"https:"+u;if(u.startsWith("http://"))return"https://"+u.slice(7);return u.startsWith("https://")?u:""};
- const pick=(...a)=>{for(const v of a){if(!v)continue;if(typeof v==="string"){const u=norm(v);if(u)return u}
-  else if(Array.isArray(v)){const u=pick(...v);if(u)return u}
-  else if(typeof v==="object"){const u=pick(v.large,v.medium,v.full,v.small,v.url,v.src);if(u)return u}}return""};
- return pick(sc.posters,sc.poster,sc.image,sc.background)}
-function scoreScene(p,sc){
- const ts=titleScore(p.t,sc.title||"");if(ts<0.6)return -1;
- const sm=studioMatch(p.studio,sc),sd=(sc.date||"").slice(0,10),sy=sd.slice(0,4);
- let score=ts*100;
- if(sm>0)score+=18;else if(sm<0)score-=45;
- if(p.date&&sd){if(p.date===sd)score+=22;else if(p.y&&sy===p.y)score-=18;else score-=55}
- else if(p.y&&sy){score+=sy===p.y?10:-45}
- const tw=new Set(words(p.t));
- (sc.performers||[]).forEach(per=>{const pw=words(per.name||(per.parent&&per.parent.name)||"");
-  if(pw.length>=2&&pw.every(w=>tw.has(w)))score+=8});
- return score}
-function acceptScene(p,sc,score){
- const ts=titleScore(p.t,sc.title||""),sm=studioMatch(p.studio,sc),sd=(sc.date||"").slice(0,10);
- if(sm<0&&!(ts>=0.95&&p.date&&sd===p.date))return false;
- if(p.date&&sd&&sd!==p.date&&ts<0.95)return false;
- if(p.y&&sd&&sd.slice(0,4)!==p.y)return false;
- return score>=82&&(ts>=0.78||(ts>=0.68&&(sm>0||(p.date&&sd===p.date))))}
-async function tpdbToken(){
- if(tpdbTok)return tpdbTok;
- try{const s=JSON.parse(localStorage.getItem("vmf-v1")||"{}");if(s.token)tpdbTok=String(s.token).trim()}catch{}
- if(!tpdbTok){ /* reuse the token already published in ../index.html; never duplicated here */
-  const html=await(await fetch("../",{cache:"force-cache"})).text();
-  const m=html.match(/DEFAULT_TOKEN\s*=\s*['"]([^'"]+)['"]/);if(m)tpdbTok=m[1].trim()}
- return tpdbTok}
-async function tpdbSearch(q,tok){
- const r=await fetch("https://api.theporndb.net/scenes?"+new URLSearchParams({q,per_page:24}),
-  {headers:{Authorization:"Bearer "+tok,Accept:"application/json"}});
- if(r.status===429)throw Error("rate");
- if(!r.ok)throw Error("http"+r.status);
- const j=await r.json().catch(()=>({}));return j.data||[]}
-async function matchPoster(x,tok){
- const p=parsed(x),queries=[p.t];
- if(p.studio)queries.push(p.studio+" "+p.t);
- const seen=new Set();let best=null,bestScore=-1;
- for(const q of queries){
-  if(!q||q.length<3)continue;
-  for(const sc of await tpdbSearch(q,tok)){
-   if(seen.has(sc.id))continue;seen.add(sc.id);
-   const score=scoreScene(p,sc);
-   if(score>bestScore){bestScore=score;best=sc}}
-  if(best&&acceptScene(p,best,bestScore)&&bestScore>=105)break}
- return best&&acceptScene(p,best,bestScore)?pickPosterUrl(best):""}
-function posterFor(x){
- const c=posterCache[pkey(x)];
- if(c&&c.u)return c.u;
- if(c&&c.none&&Date.now()-c.none<POSTER_NONE_TTL)return null;
+/* ===== Thumbnails captured from inside each video itself =====
+   No title guessing: a hidden <video> loads the item through the owner's
+   torbox-api Worker (/frame byte-range proxy with CORS, since TorBox CDN
+   links send no CORS headers), seeks into the film, and the frame is drawn
+   to canvas and cached in IndexedDB on this device. */
+store.del("tbx.posters.v1"); /* one-time: drop old title-matched posters */
+const FRAME_API="https://torbox-api.aminox-dag.workers.dev/frame",THUMB_NONE_TTL=3*24*36e5;
+let thumbGen=0,thumbQueue=[],thumbQueued=new Set(),thumbRunning=false,thumbDone=0,thumbTotal=0;
+const thumbUrls=new Map(),thumbNone=new Map();
+const thumbFile=x=>videos(x).slice().sort((a,b)=>(b.size||0)-(a.size||0))[0]||null;
+const tkey=x=>{const f=thumbFile(x);return f?x.kind+":"+x.id+":"+f.id:""};
+function thumbDb(){return new Promise((resolve,reject)=>{
+ const r=indexedDB.open("tbx.thumbs",1);
+ r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("thumbs"))r.result.createObjectStore("thumbs")};
+ r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
+async function thumbStore(mode,fn){const db=await thumbDb();return new Promise((resolve,reject)=>{
+ const tx=db.transaction("thumbs",mode);let out;
+ try{out=fn(tx.objectStore("thumbs"))}catch(e){db.close();return reject(e)}
+ tx.oncomplete=()=>{db.close();resolve(out&&out.result!==undefined?out.result:out)};
+ tx.onerror=()=>{db.close();reject(tx.error)};tx.onabort=()=>{db.close();reject(tx.error)}})}
+const thumbGet=k=>thumbStore("readonly",s=>s.get(k)).catch(()=>null);
+const thumbPut=(k,v)=>thumbStore("readwrite",s=>s.put(v,k)).catch(()=>{});
+function thumbFor(x){
+ const k=tkey(x);if(!k)return null;
+ if(thumbUrls.has(k))return thumbUrls.get(k);
+ const none=thumbNone.get(k);
+ if(none&&Date.now()-none<THUMB_NONE_TTL)return null;
  return undefined}
-function applyPoster(x,url){
- x._poster=url||"";
+function applyThumb(x,url){
+ const k=tkey(x);if(url)thumbUrls.set(k,url);
  document.querySelectorAll(".card").forEach(card=>{
-  if(card.dataset.pkey!==pkey(x)||card.querySelector(".poster"))return;
-  if(!url)return;
-  const img=el("img",{className:"poster",alt:"",loading:"lazy",referrerPolicy:"no-referrer",src:url});
+  if(card.dataset.tkey!==k||card.querySelector(".poster")||!url)return;
+  const img=el("img",{className:"poster",alt:"",loading:"lazy",src:url});
   img.onerror=()=>{img.remove();card.classList.remove("hasPoster")};
   card.querySelector(".cover").prepend(img);card.classList.add("hasPoster")})}
-function posterProgress(){
+function thumbProgress(){
  const elp=$("posterProg");if(!elp)return;
- const on=posterRunning&&posterTotal>0;
+ const on=thumbRunning&&thumbTotal>0;
  elp.classList.toggle("on",on);
- if(on)elp.textContent="جارٍ جلب صور الأفلام… "+posterDone+" من "+posterTotal}
-function queuePosters(priority){
+ if(on)elp.textContent="جارٍ التقاط صور من داخل الأفلام… "+thumbDone+" من "+thumbTotal}
+const waitEvent=(v,name,ms)=>new Promise((resolve,reject)=>{
+ const t=setTimeout(()=>{cleanup();reject(Error("timeout"))},ms);
+ const ok=()=>{cleanup();resolve()},bad=()=>{cleanup();reject(Error("media"))};
+ const cleanup=()=>{clearTimeout(t);v.removeEventListener(name,ok);v.removeEventListener("error",bad)};
+ v.addEventListener(name,ok);v.addEventListener("error",bad)});
+function frameBrightness(ctx,w,h){
+ try{const d=ctx.getImageData(0,0,w,h).data;let sum=0,n=0;
+  for(let i=0;i<d.length;i+=64){sum+=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];n++}
+  return n?sum/n:0}catch{return 255}}
+async function captureFrame(x){
+ const f=thumbFile(x);if(!f||!ready(x))throw Error("notready");
+ const v=document.createElement("video");
+ v.muted=true;v.playsInline=true;v.preload="metadata";v.crossOrigin="anonymous";
+ v.style.cssText="position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;bottom:0;inset-inline-start:0";
+ document.body.append(v);
+ try{
+  const u=new URL(FRAME_API);
+  u.searchParams.set("token",key);u.searchParams.set("kind",x.kind);
+  u.searchParams.set("id",x.id);u.searchParams.set("file",f.id);
+  v.src=u.href;
+  await waitEvent(v,"loadedmetadata",25000);
+  const dur=isFinite(v.duration)&&v.duration>0?v.duration:0;
+  if(!dur||!v.videoWidth)throw Error("noduration");
+  const spots=[Math.max(8,dur*0.1),dur*0.3,Math.min(30,dur*0.5),dur*0.5,3]
+   .map(s=>Math.min(Math.max(s,0.5),Math.max(0.5,dur-1)))
+   .filter((s,i,a)=>a.findIndex(o=>Math.abs(o-s)<2)===i);
+  const W=360,H=540,canvas=document.createElement("canvas");canvas.width=W;canvas.height=H;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  let blob=null;
+  for(const spot of spots){
+   v.currentTime=spot;
+   await waitEvent(v,"seeked",20000);
+   if(v.readyState<2)await waitEvent(v,"canplay",10000).catch(()=>{});
+   const scale=Math.max(W/v.videoWidth,H/v.videoHeight),
+    sw=W/scale,sh=H/scale,sx=(v.videoWidth-sw)/2,sy=(v.videoHeight-sh)/2;
+   ctx.drawImage(v,sx,sy,sw,sh,0,0,W,H);
+   if(frameBrightness(ctx,W,H)<14&&spot!==spots[spots.length-1])continue; /* near-black frame: try later */
+   blob=await new Promise(r=>canvas.toBlob(r,"image/jpeg",0.78));
+   if(blob)break}
+  if(!blob)throw Error("noblob");
+  return blob;
+ }finally{v.pause();v.removeAttribute("src");v.load();v.remove()}}
+function queueThumbs(priority){
  if(demo||!key)return;
  const ordered=[...(priority||[]),...items],seen=new Set();
  for(const x of ordered){
-  const k=pkey(x);if(!k||seen.has(k))continue;seen.add(k);
-  const c=posterFor(x);
-  if(c!==undefined){if(c)x._poster=c;continue}
-  if(!posterQueued.has(k)){posterQueued.add(k);posterQueue.push(x);posterTotal++}}
- posterProgress();runPosters()}
-async function runPosters(){
- if(posterRunning)return;posterRunning=true;const gen=posterGen;
- try{
-  const tok=await tpdbToken();if(!tok)throw Error("notoken");
-  const worker=async()=>{
-   while(posterQueue.length&&gen===posterGen&&key){
-    const x=posterQueue.shift(),k=pkey(x);
-    try{
-     const url=await matchPoster(x,tok);
-     posterCache[k]=url?{u:url,at:Date.now()}:{none:Date.now()};
-     savePosters();applyPoster(x,url);
-    }catch(e){
-     if(e.message==="rate")await new Promise(r=>setTimeout(r,4000));
-     /* network/rate failure: do not cache as "no poster" */
-    }
-    posterQueued.delete(k);posterDone++;posterProgress();
-    await new Promise(r=>setTimeout(r,120))}};
-  await Promise.all([worker(),worker(),worker()]);
- }catch(e){/* token/network unavailable: text covers stay, retry next open */}
- posterRunning=false;
- if(gen===posterGen){posterQueue=[];posterQueued.clear();posterDone=0;posterTotal=0;posterProgress()}
- if(posterQueue.length&&key)runPosters()}
+  const k=tkey(x);if(!k||seen.has(k)||!ready(x))continue;seen.add(k);
+  if(thumbFor(x)!==undefined)continue;
+  if(!thumbQueued.has(k)){thumbQueued.add(k);thumbQueue.push(x);thumbTotal++}}
+ thumbProgress();runThumbs()}
+async function runThumbs(){
+ if(thumbRunning)return;thumbRunning=true;const gen=thumbGen;
+ const worker=async()=>{
+  while(thumbQueue.length&&gen===thumbGen&&key){
+   const x=thumbQueue.shift(),k=tkey(x);
+   try{
+    const cached=await thumbGet(k);
+    if(cached&&cached.blob){applyThumb(x,URL.createObjectURL(cached.blob))}
+    else if(cached&&cached.none&&Date.now()-cached.none<THUMB_NONE_TTL){thumbNone.set(k,cached.none)}
+    else{
+     const blob=await captureFrame(x);
+     await thumbPut(k,{blob,at:Date.now()});
+     applyThumb(x,URL.createObjectURL(blob))}}
+   catch(e){
+    thumbNone.set(k,Date.now());
+    thumbPut(k,{none:Date.now()})}
+   thumbQueued.delete(k);thumbDone++;thumbProgress();
+   await new Promise(r=>setTimeout(r,150))}};
+ try{await Promise.all([worker(),worker()])}catch{}
+ thumbRunning=false;
+ if(gen===thumbGen){thumbQueue=[];thumbQueued.clear();thumbDone=0;thumbTotal=0;thumbProgress()}
+ if(thumbQueue.length&&key)runThumbs()}
 
 function card(x,idx){
  const n=x.name||"بدون اسم",p=parsed(x),ok=ready(x);
  const cover=el("span",{className:"cover"},
   el("span",{className:"letter",textContent:(p.studio||p.t||"?")[0]||"?"}));
- const cached=posterFor(x),posterUrl=x._poster||(typeof cached==="string"?cached:"");
+ const cached=thumbFor(x),posterUrl=typeof cached==="string"?cached:"";
  if(posterUrl){const img=el("img",{className:"poster",alt:"",loading:idx<6?"eager":"lazy",fetchPriority:idx<6?"high":"auto",referrerPolicy:"no-referrer",src:posterUrl});
   img.onerror=()=>{img.remove();b.classList.remove("hasPoster")};cover.prepend(img)}
  if(p.q)cover.append(el("span",{className:"q",textContent:p.q}));
@@ -371,7 +367,7 @@ function card(x,idx){
  const b=el("button",{type:"button",className:"card"+(x.airlocked?" locked":"")+(posterUrl?" hasPoster":""),title:n,
   ariaLabel:p.t+(x.airlocked?" — محفوظ دائمًا في AirLock":"")},
   cover,el("span",{className:"title",textContent:p.t,dir:"auto"}));
- b.dataset.pkey=pkey(x);
+ b.dataset.tkey=tkey(x);
  b.onclick=()=>open(x);
  return b}
 function render(){
@@ -398,7 +394,7 @@ function render(){
  $("resCount").textContent=filtering?(out.length+" من "+items.length):(items.length+" فيلمًا");
  const page=out.slice(0,shown);
  $("list").replaceChildren(...page.map((x,i)=>card(x,i)));
- queuePosters(page);
+ queueThumbs(page);
  if(!out.length){
   const empty=el("div",{className:"empty"},
    el("b",{textContent:items.length?"لا توجد نتائج مطابقة":"مكتبتك فارغة"}),
@@ -457,7 +453,7 @@ $("copyBtn").onclick=async()=>{if(!cur?.url)return toast("الرابط غير ج
 $("vlcBtn").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=org.videolan.vlc;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 $("vlc").onclick=()=>{if(!cur?.url)return;video.pause();location.href=/Android/i.test(navigator.userAgent)?"intent:"+cur.url+"#Intent;package=com.quantummpv.app;type=video/*;S.title="+encodeURIComponent(cur.x.name||"")+";end":cur.url};
 function enter(){$("auth").hidden=true;$("app").hidden=false;idle=Date.now();document.querySelectorAll("form").forEach(f=>f.reset());$("rememberUnlock").checked=rememberOnDevice;load()}
-function lockNow(){posterGen++;posterQueue=[];posterQueued.clear();posterDone=0;posterTotal=0;key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
+function lockNow(){thumbGen++;thumbQueue=[];thumbQueued.clear();thumbDone=0;thumbTotal=0;thumbProgress();key="";items=[];cur=null;document.querySelectorAll("dialog[open]").forEach(d=>d.close());$("list").replaceChildren();$("app").hidden=true;$("auth").hidden=false;demo=false;authMode()}
 function authMode(){const has=!!(store.get(VAULT)||store.get("torbox-vault-v1"));$("setup").hidden=has;$("unlock").hidden=!has;$("rememberUnlock").checked=rememberOnDevice;$("authErr").textContent=""}
 async function forget(){if(!confirm("حذف المفتاح المشفّر من هذا الجهاز؟"))return;try{await deviceRemove()}catch{return toast("تعذّر حذف التذكّر التلقائي. أعد المحاولة.")}rememberOnDevice=false;store.del(VAULT);store.del("torbox-vault-v1");store.del("tbx.last");lockNow()}
 $("setup").onsubmit=async e=>{e.preventDefault();const pw=$("pw1").value;
