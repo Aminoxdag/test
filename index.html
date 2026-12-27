@@ -125,6 +125,8 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .card .meta .mst,.card .meta .myd{white-space:nowrap;flex:none}
 .pf{font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:3px 2px 0}
 .card .im{aspect-ratio:2/3}
+.card .im img{object-position:50% 22%}
+@media(max-width:480px){.cardrow .cardfav{width:42px;height:42px}.playpill{max-width:calc(100% - 50px);padding:0 9px;font-size:12.5px}}
 .im{position:relative;aspect-ratio:3/2;background:var(--s3);overflow:hidden;border-radius:0}
 .im img{width:100%;height:100%;object-fit:cover;display:block;position:relative;z-index:1;color:transparent;font-size:0}
 .im::after{content:attr(data-initial);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--s3);color:#948d83;font-size:34px;font-weight:800}
@@ -166,11 +168,11 @@ h2::after{content:"";flex:1;height:1px;background:var(--bd)}
 .obadge.avail{inset-inline-start:10px}
 .obadge.none{color:#cfc8ba;border-style:dashed}
 .obadge.k4o{inset-inline-end:10px;background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9;letter-spacing:.02em}
-.cardfoot{position:absolute;inset-inline:0;bottom:0;z-index:3;padding:44px 12px 12px;background:linear-gradient(to top,rgba(0,0,0,.86) 34%,rgba(0,0,0,.45) 68%,transparent);pointer-events:none}
-.cardfoot h3{display:block;margin:0 2px 9px;font-size:13.5px;line-height:1.35;font-weight:750;color:#f7f2e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.8);min-height:0}
-.cardrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cardfoot{position:absolute;inset-inline:0;bottom:0;z-index:3;padding:44px 10px 10px;background:linear-gradient(to top,rgba(0,0,0,.86) 34%,rgba(0,0,0,.45) 68%,transparent);pointer-events:none}
+.cardfoot h3{display:block;margin:0 2px 9px;font-size:13.5px;line-height:1.35;font-weight:750;color:#f7f2e9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext;text-align:start;text-shadow:0 1px 6px rgba(0,0,0,.8);min-height:0}
+.cardrow{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .cardrow .cardfav{pointer-events:auto}
-.playpill{pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;background:#f7f2e9;color:#0a0a0a;font-size:14.5px;font-weight:900;white-space:nowrap;text-decoration:none;box-shadow:0 6px 18px -6px rgba(0,0,0,.7);transition:transform .1s}
+.playpill{pointer-events:auto;display:inline-flex;flex:0 1 auto;max-width:calc(100% - 54px);min-width:0;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:999px;background:#f7f2e9;color:#0a0a0a;font-size:13.5px;font-weight:900;white-space:nowrap;text-decoration:none;box-shadow:0 6px 18px -6px rgba(0,0,0,.7);transition:transform .1s}
 .playpill:active{transform:scale(.97)}
 .vbadge{display:inline-flex;align-items:center;min-height:25px;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:900;line-height:1.25;background:var(--s2);color:#f4efe6;border:1px solid rgba(244,239,230,.34);white-space:nowrap}
 .vbadge.have{background:#f7f2e9;color:#0a0a0a;border-color:#f7f2e9}
@@ -512,8 +514,8 @@ function normScene(s, full) {
   const o = {
     id: String(s.id), title: s.title || '', date: s.date || '', year: s.date ? String(s.date).slice(0, 4) : '',
     mins: s.duration ? Math.round(s.duration / 60) : 0, desc: String(s.description || s.synopsis || s.plot || s.summary || s.scene_description || s.short_description || s.overview || '').trim(), url: s.url || '',
-    img: pickImg(s.poster, s.image, s.background),
-    imgs: pickImgs(s.poster, s.posters, s.image, s.background),
+    img: pickImg(s.posters, s.poster, s.image, s.background),
+    imgs: pickImgs(s.posters, s.poster, s.image, s.background),
     coverImgs: pickImgs(s.background, s.image, s.poster, s.posters),
     studio: site ? {id: site.id != null ? String(site.id) : '', name: site.name || site.short_name || '', logo: pickImg(site.logo, site.favicon), parent_id: site.parent_id != null ? String(site.parent_id) : ''} : null,
     bg: pickImg(s.background), tags: (s.tags || []).map(x => typeof x === 'string' ? x : x && x.name).filter(Boolean), director: s.director || '', trailer: normUrl(s.trailer || ''), full: !!full,
@@ -714,7 +716,7 @@ async function randomFilm() {
   finally { randBusy = false; document.querySelectorAll('.randbtn').forEach(b => { b.disabled = false; if (b.dataset.old) b.textContent = b.dataset.old; }); }
 }
 const cardPill = s => FILEDITCH[s.id] ? `<button class="playpill" data-act="playhere" data-id="${esc(s.id)}">▶ ${S.lang === 'ar' ? 'تشغيل هنا' : 'Play here'}</button>` : FILESTER[s.id] ? `<a class="playpill" data-act="filester" href="https://filester.me/d/${esc(FILESTER[s.id])}" target="_blank" rel="noopener noreferrer">Filester ↗</a>` : FILESTER4K[s.id] ? `<a class="playpill" data-act="filester4k" href="https://filester.me/d/${esc(FILESTER4K[s.id])}" target="_blank" rel="noopener noreferrer">Filester 4K ↗</a>` : '';
-const sceneCard = s => { const ar = S.lang === 'ar'; const have = !!(FILESTER[s.id] || FILEDITCH[s.id] || FILESTER4K[s.id]); return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge avail${have ? '' : ' none'}">${have ? `✓ ${ar ? 'موجود' : 'Available'}` : (ar ? 'غير موجود' : 'Not available')}</span>${FILESTER4K[s.id] ? '<span class="obadge k4o">4K</span>' : ''}<div class="cardfoot"><h3>${esc(s.title)}</h3><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`; };
+const sceneCard = s => { const ar = S.lang === 'ar'; const have = !!(FILESTER[s.id] || FILEDITCH[s.id] || FILESTER4K[s.id]); return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge avail${have ? '' : ' none'}">${have ? `✓ ${ar ? 'موجود' : 'Available'}` : (ar ? 'غير موجود' : 'Not available')}</span>${FILESTER4K[s.id] ? '<span class="obadge k4o">4K</span>' : ''}<div class="cardfoot"><h3 dir="auto">${esc(s.title)}</h3><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`; };
 const perfCard = p => { const pf = PF.get(p.id) || {}; const imgs = (p.imgs && p.imgs.length) ? p.imgs : ((pf.imgs && pf.imgs.length) ? pf.imgs : (p.img || pf.img || '')); const al = (pf.aliases || p.aliases || []).find(a => a && a !== p.name); return `<div class="pc" data-act="perf" data-id="${esc(p.id)}">${im(imgs, 'pi', p.name, true)}<p>${esc(p.name)}</p>${al ? `<small>${esc(al)}</small>` : ''}</div>`; };
 const skel = n => `<div class="${S.view === 'list' ? 'list' : 'grid'}">${'<div class="card"><div class="iw"><div class="im sk"></div></div></div>'.repeat(n)}</div>`;
 const errBox = (e, name) => `<div class="err"><span>${esc(errMsg(e))}</span><button class="btn" data-act="retry" data-f="${name}">${t('retry')}</button></div>`;
