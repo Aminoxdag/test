@@ -418,11 +418,19 @@ async function searchAddons(q) {
       } catch (e) {}
     }
     const metas = await scanCatalog(addon, cat);
-    return metas.filter(m => (m.name || "").toLowerCase().includes(ql)).map(m => ({addon, m}));
+    const qn = ql.replace(/[^a-z0-9]/g, "");
+    const qw = [...new Set(ql.split(/[^a-z0-9]+/).filter(w => w.length > 2))];
+    return metas.filter(m => {
+      const n = (m.name || "").toLowerCase();
+      if (n.includes(ql) || n.replace(/[^a-z0-9]/g, "").includes(qn)) return true;
+      if (!qw.length) return false;
+      const nw = new Set(n.split(/[^a-z0-9]+/));
+      return qw.filter(w => nw.has(w)).length / qw.length >= 0.8;
+    }).map(m => ({addon, m}));
   }));
   const items = res.flatMap(r => r.status === "fulfilled" ? r.value : []);
   const seen = new Set();
-  const uniq = items.filter(({m}) => { const k = m.type + "|" + m.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  const uniq = items.filter(({addon, m}) => { const k = addon.url + "|" + m.type + "|" + m.id; if (seen.has(k)) return false; seen.add(k); return true; });
   searchCache.set(sig, uniq);
   return uniq;
 }
@@ -528,14 +536,28 @@ async function playStream(st, title, actionsBox) {
         el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "فتح في QuantumMPV",
           onclick: () => openExternal(st.url, title, "com.quantummpv.app")}),
         el("button", {type: "button", className: "tbx-btn", textContent: "فتح في VLC",
-          onclick: () => openExternal(st.url, title, "org.videolan.vlc")})));
+          onclick: () => openExternal(st.url, title, "org.videolan.vlc")}),
+        el("button", {type: "button", className: "tbx-btn", textContent: "فتح في المتصفح",
+          onclick: () => window.open(st.url, "_blank", "noopener")})));
+    actionsBox.append(el("p", {className: "tbx-note",
+      textContent: "إذا ما فتح المشغّل، جرّب «فتح في المتصفح»."}));
     actionsBox.scrollIntoView({behavior: "smooth", block: "nearest"});
     return;
   }
   if (st.externalUrl) { window.open(st.externalUrl, "_blank", "noopener"); return; }
   if (st.infoHash) {
     const key = await rememberedKey();
-    if (!key) { toast("سجّل دخول حساب TorBox من صفحة حسابي وفعّل «تذكرني» عشان أضيف التورنت إلى TorBox"); return; }
+    if (!key) {
+      actionsBox.hidden = false;
+      actionsBox.replaceChildren(
+        el("p", {className: "tbx-note",
+          textContent: "هذا المصدر تورنت: يحتاج تسجيل دخول حساب TorBox الخادمي مع «تذكرني» على هذا الجهاز عشان يُضاف إلى TorBox ويشتغل."}),
+        el("div", {className: "tbx-actions"},
+          el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox",
+            onclick: () => openTorboxLogin()})));
+      actionsBox.scrollIntoView({behavior: "smooth", block: "nearest"});
+      return;
+    }
     const magnet = "magnet:?xt=urn:btih:" + st.infoHash + "&dn=" + encodeURIComponent((st.behaviorHints && st.behaviorHints.filename) || title || "");
     const f = new FormData(); f.append("magnet", magnet); f.append("as_queued", false);
     toast("جارٍ الإضافة إلى TorBox…");
@@ -576,23 +598,33 @@ function renderStreams(box, streams, title) {
 }
 async function loadStreamsInto(box, type, id, title) {
   box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ جلب المصادر من إضافاتك…"}));
+  const ids = [...new Set((Array.isArray(id) ? id : [id]).map(String))];
   const providers = (addons || []).filter(a => resNames(a.manifest).includes("stream")
-    && (a.manifest.types || []).includes(type)
-    && (!(a.manifest.idPrefixes || []).length || a.manifest.idPrefixes.some(p => String(id).startsWith(p))));
+    && (!(a.manifest.types || []).length || (a.manifest.types || []).includes(type)
+      || (a.manifest.types || []).includes(type + "s"))
+    && (!(a.manifest.idPrefixes || []).length
+      || ids.some(x => a.manifest.idPrefixes.some(p => x.startsWith(p)))));
   if (!providers.length) {
     box.replaceChildren(el("p", {className: "tbx-note",
       textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «🧩 الإضافات»."}));
     return;
   }
-  const res = await Promise.allSettled(providers.map(a =>
-    fetchJSON(addonBase(a.url) + "/stream/" + type + "/" + encodeURIComponent(id) + ".json")));
-  const all = res.flatMap((r, i) => r.status === "fulfilled"
-    ? (r.value.streams || []).map(st => Object.assign({}, st, {provider: providers[i].manifest.name, q: streamQuality(st)})) : []);
-  if (!all.length) {
+  const jobs = [];
+  for (const a of providers) for (const x of ids)
+    jobs.push(fetchJSON(addonBase(a.url) + "/stream/" + type + "/" + encodeURIComponent(x) + ".json")
+      .then(j => (j.streams || []).map(st => Object.assign({}, st,
+        {provider: a.manifest.name, q: streamQuality(st)}))).catch(() => []));
+  const all = (await Promise.all(jobs)).flat();
+  const seenS = new Set();
+  const uniq = all.filter(st => {
+    const k = st.url || st.infoHash || st.externalUrl || (st.name + "|" + (st.title || ""));
+    if (seenS.has(k)) return false; seenS.add(k); return true;
+  });
+  if (!uniq.length) {
     box.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد مصادر متاحة من الإضافات المثبتة لهذا العنوان."}));
     return;
   }
-  renderStreams(box, all, title);
+  renderStreams(box, uniq, title);
 }
 
 /* ---------- item dialog (detail + sources) ---------- */
@@ -641,43 +673,88 @@ async function openItem(addon, m) {
 
 /* ---------- sources for a test scene (match by title in addons) ---------- */
 const normTitle = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const titleWords = s => [...new Set(String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2))];
+function sceneScore(scene, m) {
+  const want = normTitle(scene.title), got = normTitle(m.name);
+  if (!want || !got) return 0;
+  let score = 0;
+  if (got === want) score = 100;
+  else if (got.includes(want) || want.includes(got)) score = 82;
+  else {
+    const wt = titleWords(scene.title), gt = new Set(titleWords(m.name));
+    const hit = wt.filter(w => gt.has(w)).length;
+    if (wt.length && hit / wt.length >= 0.8) score = 55 + 25 * (hit / wt.length);
+  }
+  if (!score) return 0;
+  const nameL = String(m.name || "").toLowerCase();
+  const rel = String(m.releaseInfo || m.year || "");
+  const gotYear = (nameL.match(/\b(19|20)\d{2}\b/) || rel.match(/\b(19|20)\d{2}\b/) || [])[0];
+  if (scene.year && gotYear) score += String(gotYear) === String(scene.year) ? 15 : -45;
+  const studio = scene.studio && scene.studio.name;
+  if (studio && titleWords(studio).some(w => nameL.includes(w))) score += 10;
+  for (const p of (scene.perfs || []).slice(0, 3)) {
+    const parts = titleWords(p.name);
+    if (parts.length && parts.every(w => nameL.includes(w))) score += 6;
+  }
+  return score;
+}
 async function loadSceneSources(scene, box) {
   if (!scene || !box) return;
   box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ البحث عن هذا الفيلم في إضافاتك…"}));
+  try { if (readyP) await readyP; } catch (e) {}
   if (!(addons || []).length) {
-    box.replaceChildren(el("p", {className: "tbx-note",
-      textContent: "ما عندك إضافات بعد. ثبّت إضافة مصادر من قسم «🧩 الإضافات» عشان تظهر مصادر TorBox هنا."}));
+    const logged = !!store.get("tbx.sbSession");
+    box.replaceChildren(
+      el("p", {className: "tbx-note", textContent: logged
+        ? "ما عندك إضافات مثبتة بعد. ثبّت إضافة مصادر من قسم «🧩 الإضافات» عشان تظهر مصادر TorBox هنا."
+        : "مصادر TorBox تحتاج تسجيل دخول حساب TorBox الخادمي وإضافة مصادر مثبتة. سجّل دخولك عشان ترتبط إضافاتك بحسابك وتظهر مصادرها هنا."}),
+      logged ? null : el("div", {className: "tbx-actions"},
+        el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox",
+          onclick: () => openTorboxLogin()})));
     return;
   }
   try {
-    const items = await searchAddons(scene.title);
-    const want = normTitle(scene.title);
-    let best = null, bestScore = 0;
-    for (const {addon, m} of items) {
-      const got = normTitle(m.name);
-      let score = 0;
-      if (got === want) score = 3;
-      else if (got.includes(want) || want.includes(got)) score = 2;
-      else {
-        const wt = new Set(String(scene.title).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
-        const gt = new Set(String(m.name || "").toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2));
-        const hit = [...wt].filter(w => gt.has(w)).length;
-        if (wt.size && hit / wt.size >= 0.8) score = 1;
-      }
-      if (score > bestScore) { bestScore = score; best = {addon, m}; }
+    const queries = [scene.title];
+    if (scene.studio && scene.studio.name) queries.push(scene.studio.name + " " + scene.title);
+    const perf = (scene.perfs || [])[0];
+    if (perf && perf.name) queries.push(perf.name + " " + scene.title);
+    if (scene.year) queries.push(scene.title + " " + scene.year);
+    const batches = await Promise.all([...new Set(queries)].map(q => searchAddons(q).catch(() => [])));
+    const byKey = new Map();
+    for (const it of batches.flat()) {
+      const k = it.addon.url + "|" + it.m.type + "|" + it.m.id;
+      if (!byKey.has(k)) byKey.set(k, it);
     }
-    if (!best) {
-      box.replaceChildren(el("p", {className: "tbx-note",
-        textContent: "ما لقيت هذا الفيلم في كتالوجات إضافاتك. أزرار Filester وFileditch و«تشغيل هنا» فوق تبقى كما هي."}));
+    const scored = [...byKey.values()]
+      .map(it => ({...it, score: sceneScore(scene, it.m)}))
+      .filter(it => it.score >= 60)
+      .sort((a, b) => b.score - a.score);
+    if (!scored.length) {
+      box.replaceChildren(
+        el("p", {className: "tbx-note",
+          textContent: "ما لقيت هذا الفيلم في كتالوجات إضافاتك بعد البحث بالعنوان والاستوديو والمؤدية والسنة. أزرار Filester وFileditch و«تشغيل هنا» فوق تبقى كما هي."}),
+        el("div", {className: "tbx-actions"},
+          el("button", {type: "button", className: "tbx-btn", textContent: "إعادة البحث في الإضافات",
+            onclick: () => { searchCache.clear(); scanCache.clear(); loadSceneSources(scene, box); }})));
       return;
     }
+    const top = scored[0].score;
+    const picks = scored.filter(it => it.score >= top - 10).slice(0, 3);
+    const ids = [...new Set(picks.map(it => String(it.m.id)))];
+    const names = [...new Set(picks.map(it => it.m.name).filter(Boolean))];
     const head = el("p", {className: "tbx-note",
-      textContent: "مصادر «" + (best.m.name || scene.title) + "» من " + best.addon.manifest.name + " — كل المصادر دون قصّ، اختر الجودة ثم المصدر:"});
+      textContent: "مصادر «" + (names.join("» / «") || scene.title) + "» من إضافاتك"
+        + (picks.length > 1 ? " (دمجت " + picks.length + " نتائج مطابقة لنفس الفيلم)" : "")
+        + " — كل المصادر دون قصّ، اختر الجودة ثم المصدر:"});
     const inner = el("div", {});
     box.replaceChildren(head, inner);
-    await loadStreamsInto(inner, best.m.type || "movie", best.m.id, scene.title);
+    await loadStreamsInto(inner, picks[0].m.type || "movie", ids, scene.title);
   } catch (e) {
-    box.replaceChildren(el("p", {className: "tbx-note", textContent: "تعذّر جلب مصادر TorBox الآن. حاول مرة ثانية."}));
+    box.replaceChildren(
+      el("p", {className: "tbx-note", textContent: "تعذّر جلب مصادر TorBox الآن. حاول مرة ثانية."}),
+      el("div", {className: "tbx-actions"},
+        el("button", {type: "button", className: "tbx-btn", textContent: "إعادة المحاولة",
+          onclick: () => loadSceneSources(scene, box)})));
   }
 }
 

@@ -324,7 +324,7 @@ async function serverEnter(pw,rem){
  if(rem){try{await saveRemembered(key);rememberOnDevice=true}catch{rememberOnDevice=false}}
  enter();if(window.TBX)TBX.syncPull().then(()=>TBX.mountAddonsPage(document))}
 $("serverToggle").onclick=()=>{const f=$("serverAuth");f.hidden=!f.hidden;
- if(!f.hidden){$("setup").hidden=true;$("unlock").hidden=true}else authMode()};
+ if(!f.hidden){$("setup").hidden=true;$("unlock").hidden=true;f.scrollIntoView({block:"center"});setTimeout(()=>$("sbEmail").focus(),50)}else authMode()};
 $("serverAuth").onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;
  try{const email=$("sbEmail").value.trim(),pw=$("sbPw").value;
   const ses=await sbFetch("/auth/v1/token?grant_type=password",{method:"POST",body:JSON.stringify({email,password:pw})});
