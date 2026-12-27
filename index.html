@@ -265,7 +265,7 @@ i.sk{height:13px;border-radius:7px;margin:9px 2px}i.sk.s{width:55%}
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261227-6"></script>
+<script src="torbox-addons.js?v=20261227-7"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -1335,8 +1335,8 @@ function loadFirebase() {
 }
 async function ensureAuth() { return authConfigured() && await loadFirebase() && AUTH.ready; }
 function authChipHTML() {
-  if (AUTH.user) { const e = AUTH.user.email || ''; return `<button class="chip authchip" data-act="authout" title="${esc(e)}">${esc((e[0] || '؟').toUpperCase())} · تسجيل الخروج</button>`; }
-  return `<button class="chip authchip" data-act="authopen">تسجيل الدخول</button>`;
+  if (AUTH.user) { const e = AUTH.user.email || ''; return `<button class="chip authchip" data-act="authout" title="${esc(e)}">${esc((e[0] || '؟').toUpperCase())} · خروج حساب المفضلة</button>`; }
+  return `<button class="chip authchip" data-act="authopen">دخول حساب المفضلة</button>`;
 }
 function authErrMsg(e) {
   const c = (e && e.code) || '';
@@ -1360,7 +1360,7 @@ function authErrMsg(e) {
 function authModalHTML() {
   return `<div class="authbox authwrap" role="dialog" aria-modal="true">
   <button class="authx" id="authx" aria-label="close">✕</button>
-  <h3>${AUTH.mode === 'in' ? 'تسجيل الدخول' : 'حساب جديد'}</h3>
+  <h3>${AUTH.mode === 'in' ? 'دخول حساب المفضلة' : 'حساب مفضلة جديد'}</h3>
   <p class="sub">احفظ أفلامك المفضلة وتلقاها على أي جهاز</p>
   <div class="seg"><button id="authtab-in" class="${AUTH.mode === 'in' ? 'on' : ''}">دخول</button><button id="authtab-up" class="${AUTH.mode === 'up' ? 'on' : ''}">حساب جديد</button></div>
   <div class="autherr" id="autherr"></div>

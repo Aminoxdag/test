@@ -41,8 +41,32 @@ async function fetchJSON(u) {
   if (!r.ok) throw Error("HTTP " + r.status);
   return r.json();
 }
+
+function openTorboxLogin() {
+  if (/\/my-torbox\//.test(location.pathname)) {
+    const f = document.getElementById("serverAuth");
+    if (f) { f.hidden = false;
+      for (const id of ["setup", "unlock"]) { const n = document.getElementById(id); if (n) n.hidden = true; }
+      f.scrollIntoView({behavior: "smooth", block: "center"});
+      const em = document.getElementById("sbEmail"); if (em) setTimeout(() => em.focus(), 350);
+      return; }
+  }
+  location.href = "my-torbox/?sb=1";
+}
+function renderSyncInto(n, txt) {
+  if (!n) return;
+  n.textContent = "";
+  const span = document.createElement("span"); span.textContent = txt; n.append(span);
+  if (txt && txt.startsWith("⚠️")) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "تسجيل دخول حساب TorBox";
+    b.style.cssText = "display:block;width:100%;min-height:56px;margin-top:12px;border-radius:14px;border:0;background:#f7f2e9;color:#0a0a0a;font:inherit;font-size:17px;font-weight:800;cursor:pointer";
+    b.onclick = openTorboxLogin;
+    n.append(b);
+  }
+}
 function setSync(txt) { syncText = txt; if (onSync) onSync(txt);
-  document.querySelectorAll("[data-tbx-sync]").forEach(n => n.textContent = txt); }
+  document.querySelectorAll("[data-tbx-sync]").forEach(n => renderSyncInto(n, txt)); }
 
 /* --- account-bound addon sync v2: each server account owns its list ---
    Server value: {v:2, items:[{url,manifest}], deleted:[url],
@@ -70,26 +94,54 @@ let addons = (() => {
   if (Array.isArray(pendingAddons)) return pendingAddons.slice();
   return null; /* never set on this origin */
 })();
+let sbAccess = null, sbAccessExp = 0, sbTokenP = null;
 async function sbToken() {
-  if (!sbSession) return null;
-  try {
+  /* One refresh at a time, access token cached until near expiry, and a
+     network failure never deletes the saved session: parallel refreshes
+     with the same rotating refresh_token used to invalidate each other
+     and wipe tbx.sbSession, making a signed-in user look logged out. */
+  const stored = store.get("tbx.sbSession");
+  if (stored && stored.refresh_token && (!sbSession || stored.refresh_token !== sbSession.refresh_token)) {
+    sbSession = stored; sbAccess = null; sbAccessExp = 0;
+  }
+  if (!sbSession || !sbSession.refresh_token) return null;
+  if (sbAccess && Date.now() < sbAccessExp - 60000) return sbAccess;
+  if (sbTokenP) return sbTokenP;
+  const refreshOnce = async () => {
+    const cur = store.get("tbx.sbSession") || sbSession;
     const r = await fetch(SB + "/auth/v1/token?grant_type=refresh_token", {method: "POST",
       headers: {apikey: SBK, "Content-Type": "application/json"},
-      body: JSON.stringify({refresh_token: sbSession.refresh_token})});
+      body: JSON.stringify({refresh_token: cur.refresh_token})});
     const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.access_token) { const fresh = store.get("tbx.sbSession");
-      if (fresh && fresh.refresh_token && fresh.refresh_token !== sbSession.refresh_token) { sbSession = fresh; return sbToken(); }
-      sbSession = null; store.del("tbx.sbSession"); return null; }
+    if (!r.ok || !j.access_token) {
+      const fresh = store.get("tbx.sbSession");
+      if (fresh && fresh.refresh_token && fresh.refresh_token !== cur.refresh_token) {
+        sbSession = fresh; return refreshOnce();
+      }
+      if (r.status === 400 || r.status === 401) { sbSession = null; sbAccess = null; store.del("tbx.sbSession"); }
+      return null;
+    }
     sbSession = {refresh_token: j.refresh_token, user_id: j.user.id, email: j.user.email};
     store.set("tbx.sbSession", sbSession);
+    sbAccess = j.access_token;
+    sbAccessExp = Date.now() + (j.expires_in || 3600) * 1000;
     if (addonsOwner !== sbSession.user_id) { /* account switch: isolate caches */
       addonsOwner = sbSession.user_id; store.set("tbx.addonsOwner", addonsOwner);
       const acct = store.get(acctKey(addonsOwner));
       addons = Array.isArray(acct) ? acct : [];
       serverBackups = store.get("tbx.addonsBackups." + addonsOwner) || [];
     }
-    return j.access_token;
-  } catch (e) { return null; }
+    return sbAccess;
+  };
+  sbTokenP = (async () => {
+    try {
+      if (navigator.locks && navigator.locks.request)
+        return await navigator.locks.request("tbx-sb-refresh", refreshOnce);
+      return await refreshOnce();
+    } catch (e) { return null; }
+    finally { sbTokenP = null; }
+  })();
+  return sbTokenP;
 }
 function slimManifest(m) {
   if (!m || typeof m !== "object") return m;
@@ -227,13 +279,13 @@ async function syncPull() {
 function updateSyncStatus(state) {
   const n = (addons || []).length, p = (pendingAddons || []).length;
   if (state === "linked" && sbSession)
-    setSync("🔗 إضافاتك (" + n + ") مرتبطة بحسابك الخادمي (" + (sbSession.email || "") + ") ومحفوظة فيه؛ ما تنحذف بالمزامنة أو الخروج أو تغيير الجهاز، ولا ينقص منها شيء إلا حذف صريح منك.");
+    setSync("🔗 إضافاتك (" + n + ") مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ") ومحفوظة فيه؛ ما تنحذف بالمزامنة أو الخروج أو تغيير الجهاز، ولا ينقص منها شيء إلا حذف صريح منك.");
   else if (state === "novault")
-    setSync("حسابك ما عنده خزنة بعد؛ إضافاتك (" + n + ") معلّقة على الجهاز وستُرتبط بحسابك فور إنشاء الخزنة وتسجيل الدخول.");
+    setSync("حساب TorBox ما عنده خزنة بعد؛ إضافاتك (" + n + ") معلّقة على الجهاز وستُرتبط بحساب TorBox فور إنشاء الخزنة وتسجيل الدخول.");
   else if (sbSession)
-    setSync("🔗 إضافاتك مرتبطة بحسابك الخادمي (" + (sbSession.email || "") + ")؛ جارٍ المزامنة…");
+    setSync("🔗 إضافاتك مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ")؛ جارٍ المزامنة…");
   else
-    setSync("⚠️ غير مسجّل دخول: إضافاتك (" + n + ") معلّقة على هذا الجهاز فقط ولم تُربط بحساب بعد. سجّل دخولك بحسابك الخادمي من أيقونة الحساب عشان ترتبط بحسابك وما تنحذف أبدًا.");
+    setSync("⚠️ حساب TorBox غير مسجّل دخول هنا: إضافاتك (" + n + ") معلّقة على هذا الجهاز فقط ولم تُربط بحساب TorBox بعد. حساب TorBox منفصل عن حساب المفضلة. سجّل دخولك بالزر تحت عشان ترتبط بحسابك وما تنحذف أبدًا.");
 }
 async function installAddon(url, quiet) {
   url = String(url || "").trim().replace(/^stremio:\/\//, "https://");
@@ -285,7 +337,7 @@ async function deleteAddon(a) {
     saveAddons();
     await syncPush(token, {deletedUrl: a.url});
   } else {
-    if (!confirm("إزالة «" + name + "» من هذا الجهاز فقط؟ نسخة حسابك الخادمي تبقى كما هي ولا تنحذف.")) return false;
+    if (!confirm("إزالة «" + name + "» من هذا الجهاز فقط؟ نسخة حساب TorBox الخادمي تبقى كما هي ولا تنحذف.")) return false;
     pendingAddons = (pendingAddons || []).filter(x => x.url !== a.url);
     savePending();
     addons = (addons || []).filter(x => x.url !== a.url);
@@ -483,7 +535,7 @@ async function playStream(st, title, actionsBox) {
   if (st.externalUrl) { window.open(st.externalUrl, "_blank", "noopener"); return; }
   if (st.infoHash) {
     const key = await rememberedKey();
-    if (!key) { toast("سجّل دخولك من أيقونة الحساب وفعّل «تذكرني» عشان أضيف التورنت إلى TorBox"); return; }
+    if (!key) { toast("سجّل دخول حساب TorBox من صفحة حسابي وفعّل «تذكرني» عشان أضيف التورنت إلى TorBox"); return; }
     const magnet = "magnet:?xt=urn:btih:" + st.infoHash + "&dn=" + encodeURIComponent((st.behaviorHints && st.behaviorHints.filename) || title || "");
     const f = new FormData(); f.append("magnet", magnet); f.append("as_queued", false);
     toast("جارٍ الإضافة إلى TorBox…");
@@ -660,7 +712,7 @@ async function searchInto(q, container) {
 function mountAddonsPage(root) {
   root = root || document;
   const syncEl = root.querySelector("[data-tbx-sync]");
-  if (syncEl && syncText) syncEl.textContent = syncText;
+  if (syncEl && syncText) renderSyncInto(syncEl, syncText);
   const rowsEl = root.querySelector("[data-tbx-rows]");
   const instEl = root.querySelector("[data-tbx-installed]");
   const refresh = () => { renderInstalled(instEl, refresh); renderRows(rowsEl); };
@@ -682,7 +734,7 @@ function mountAddonsPage(root) {
     upd.onclick = async () => { upd.disabled = true; await updateAddons(true); refresh(); upd.disabled = false; };
   }
   refresh();
-  if (readyP) readyP.then(() => { const se = root.querySelector("[data-tbx-sync]"); if (se && syncText) se.textContent = syncText; refresh(); });
+  if (readyP) readyP.then(() => { const se = root.querySelector("[data-tbx-sync]"); if (se && syncText) renderSyncInto(se, syncText); refresh(); });
 }
 
 /* ---------- styles (test design) ---------- */
