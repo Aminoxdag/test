@@ -14,6 +14,7 @@ const store = {get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){re
 let syncText = "";
 let onSync = null;
 const scanCache = new Map(); /* addonUrl|type|catId -> metas (<=500) */
+const scanInflight = new Map();
 const searchCache = new Map();
 
 function el(tag, props, ...kids) {
@@ -38,7 +39,7 @@ const addonBase = u => u.replace(/\/manifest\.json.*$/, "");
 const resNames = m => (m.resources || []).map(r => typeof r === "string" ? r : r.name);
 async function fetchJSON(u) {
   const r = await fetch(u, {cache: "no-store"});
-  if (!r.ok) throw Error("HTTP " + r.status);
+  if (!r.ok) { const e = Error("HTTP " + r.status); e.status = r.status; throw e; }
   return r.json();
 }
 
@@ -388,6 +389,12 @@ function allCatalogs() {
 async function scanCatalog(addon, cat) {
   const key = addon.url + "|" + cat.type + "|" + cat.id;
   if (scanCache.has(key)) return scanCache.get(key);
+  if (scanInflight.has(key)) return scanInflight.get(key);
+  const job = scanCatalogRun(addon, cat, key);
+  scanInflight.set(key, job);
+  try { return await job; } finally { scanInflight.delete(key); }
+}
+async function scanCatalogRun(addon, cat, key) {
   const base = addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id);
   const found = [];
   for (let skip = 0; skip < 500; skip += 100) {
@@ -406,8 +413,16 @@ async function searchAddons(q) {
   if (!q) return [];
   const sig = q.toLowerCase() + "|" + (addons || []).map(a => a.url).join(",");
   if (searchCache.has(sig)) return searchCache.get(sig);
-  const targets = (addons || []).flatMap(a => (a.manifest.catalogs || []).map(c => ({addon: a, cat: c})));
   const searchable = c => (c.extraSupported || []).includes("search") || (c.extra || []).some(e => e.name === "search");
+  /* one searchable catalog per addon+type is enough to prove existence;
+     non-searchable catalogs are scanned via the shared cache */
+  const seenCat = new Set();
+  const targets = (addons || []).flatMap(a => (a.manifest.catalogs || []).map(c => ({addon: a, cat: c})))
+    .filter(({addon, cat}) => {
+      if (!searchable(cat)) return true;
+      const k = addon.url + "|" + cat.type;
+      if (seenCat.has(k)) return false; seenCat.add(k); return true;
+    });
   const ql = q.toLowerCase();
   const res = await Promise.allSettled(targets.map(async ({addon, cat}) => {
     const base = addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id);
@@ -629,35 +644,59 @@ function renderStreams(box, streams, title) {
   };
   draw();
 }
-async function loadStreamsInto(box, type, id, title) {
-  box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ جلب المصادر من إضافاتك…"}));
-  const ids = [...new Set((Array.isArray(id) ? id : [id]).map(String))];
-  const providers = (addons || []).filter(a => resNames(a.manifest).includes("stream")
+function streamProviders(type, ids) {
+  return (addons || []).filter(a => resNames(a.manifest).includes("stream")
     && (!(a.manifest.types || []).length || (a.manifest.types || []).includes(type)
       || (a.manifest.types || []).includes(type + "s"))
     && (!(a.manifest.idPrefixes || []).length
       || ids.some(x => a.manifest.idPrefixes.some(p => x.startsWith(p)))));
-  if (!providers.length) {
-    box.replaceChildren(el("p", {className: "tbx-note",
-      textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «الإضافات»."}));
-    return;
+}
+/* Fetch streams for ids. earlyStop (badge probe): sequential, stop at the
+   first response that proves a source exists. Full mode: everything, no cap. */
+async function fetchStreams(type, ids, earlyStop) {
+  const providers = streamProviders(type, ids);
+  const out = {streams: [], failed: 0, rateLimited: false, providers: providers.length, requests: 0};
+  if (!providers.length) return out;
+  const seenS = new Set();
+  const add = (a, j) => {
+    for (const st of (j.streams || [])) {
+      const k = st.url || st.infoHash || st.externalUrl || (st.name + "|" + (st.title || ""));
+      if (seenS.has(k)) continue; seenS.add(k);
+      out.streams.push(Object.assign({}, st, {provider: a.manifest.name, q: streamQuality(st)}));
+    }
+  };
+  const one = async (a, x) => {
+    out.requests++;
+    try { add(a, await fetchJSON(addonBase(a.url) + "/stream/" + type + "/" + encodeURIComponent(x) + ".json")); }
+    catch (e) { out.failed++; if (e && e.status === 429) out.rateLimited = true; }
+  };
+  if (earlyStop) {
+    for (const a of providers) for (const x of ids) {
+      await one(a, x);
+      if (out.streams.length || out.rateLimited) return out;
+    }
+    return out;
   }
   const jobs = [];
-  for (const a of providers) for (const x of ids)
-    jobs.push(fetchJSON(addonBase(a.url) + "/stream/" + type + "/" + encodeURIComponent(x) + ".json")
-      .then(j => (j.streams || []).map(st => Object.assign({}, st,
-        {provider: a.manifest.name, q: streamQuality(st)}))).catch(() => []));
-  const all = (await Promise.all(jobs)).flat();
-  const seenS = new Set();
-  const uniq = all.filter(st => {
-    const k = st.url || st.infoHash || st.externalUrl || (st.name + "|" + (st.title || ""));
-    if (seenS.has(k)) return false; seenS.add(k); return true;
-  });
-  if (!uniq.length) {
-    box.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد مصادر متاحة من الإضافات المثبتة لهذا العنوان."}));
-    return;
+  for (const a of providers) for (const x of ids) jobs.push(one(a, x));
+  await Promise.all(jobs);
+  return out;
+}
+async function loadStreamsInto(box, type, id, title) {
+  box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ جلب المصادر من إضافاتك…"}));
+  const ids = [...new Set((Array.isArray(id) ? id : [id]).map(String))];
+  const res = await fetchStreams(type, ids, false);
+  if (!res.providers) {
+    box.replaceChildren(el("p", {className: "tbx-note",
+      textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «الإضافات»."}));
+    return res;
   }
-  renderStreams(box, uniq, title);
+  if (!res.streams.length) {
+    box.replaceChildren(el("p", {className: "tbx-note", textContent: "لا توجد مصادر متاحة من الإضافات المثبتة لهذا العنوان."}));
+    return res;
+  }
+  renderStreams(box, res.streams, title);
+  return res;
 }
 
 /* ---------- item dialog (detail + sources) ---------- */
@@ -779,7 +818,9 @@ async function loadSceneSources(scene, box) {
       textContent: "اضغط أي مصدر ويشتغل فوق بدل الصورة."});
     const inner = el("div", {});
     box.replaceChildren(head, inner);
-    await loadStreamsInto(inner, picks[0].m.type || "movie", ids, scene.title);
+    const res = await loadStreamsInto(inner, picks[0].m.type || "movie", ids, scene.title);
+    if (res && res.streams.length) setBadgeCache(scene, true, res.streams.some(isCachedStream));
+    else if (res && res.providers && !res.failed) setBadgeCache(scene, false, false);
   } catch (e) {
     box.replaceChildren(
       el("p", {className: "tbx-note", textContent: "تعذّر جلب مصادر TorBox الآن. حاول مرة ثانية."}),
@@ -787,6 +828,227 @@ async function loadSceneSources(scene, box) {
         el("button", {type: "button", className: "tbx-btn", textContent: "إعادة المحاولة",
           onclick: () => loadSceneSources(scene, box)})));
   }
+}
+
+
+/* ---------- TorBox badge on scene cards: visible-only probe + cache ----------
+   Only cards actually on screen are probed (IntersectionObserver + dwell),
+   max 2 at a time, queued ones are dropped if the card scrolls away.
+   Positive cache 7 days, negative 1 day, keyed by scene + addon-set
+   fingerprint. Network failure / 429 is never cached as "no source";
+   429 pauses probing with backoff. */
+const BADGE_KEY = "tbx.badge.v1";
+const BADGE_POS_MS = 7 * 24 * 3600 * 1000, BADGE_NEG_MS = 24 * 3600 * 1000;
+const isCachedStream = st => /\[\+TB\]|\+TB\b/i.test([st.name, st.title, st.description].filter(Boolean).join(" "));
+function addonsFingerprint() {
+  const urls = (addons || []).map(a => a.url).sort().join("\n");
+  let h = 5381;
+  for (let i = 0; i < urls.length; i++) h = ((h << 5) + h + urls.charCodeAt(i)) >>> 0;
+  return h.toString(36) + "." + (addons || []).length;
+}
+const badgeSceneKey = scene => scene && scene.id ? "id:" + scene.id
+  : "t:" + normTitle(scene && scene.title) + "|" + normTitle(scene && scene.studio && scene.studio.name);
+function badgeCacheRead() {
+  const c = store.get(BADGE_KEY);
+  if (!c || c.fp !== addonsFingerprint() || !c.e) return {fp: addonsFingerprint(), e: {}};
+  return c;
+}
+function badgeState(scene) {
+  if (!scene || !(addons || []).length) return null;
+  const ent = badgeCacheRead().e[badgeSceneKey(scene)];
+  if (!ent) return null;
+  if (Date.now() - ent.t > (ent.h ? BADGE_POS_MS : BADGE_NEG_MS)) return null;
+  return {has: !!ent.h, cached: !!ent.c};
+}
+function setBadgeCache(scene, has, cached) {
+  if (!scene || !(addons || []).length) return;
+  const c = badgeCacheRead();
+  c.e[badgeSceneKey(scene)] = {h: has ? 1 : 0, c: cached ? 1 : 0, t: Date.now()};
+  const keys = Object.keys(c.e);
+  if (keys.length > 2000) keys.sort((a, b) => c.e[a].t - c.e[b].t)
+    .slice(0, keys.length - 2000).forEach(k => delete c.e[k]);
+  store.set(BADGE_KEY, c);
+  applyBadgeToCards(scene);
+}
+function badgeHTML(scene) {
+  const st = badgeState(scene);
+  if (!st || !st.has) return "";
+  return '<span class="obadge tbxb' + (st.cached ? " tbready" : "") + '" title="'
+    + (st.cached ? "مصدر TorBox مخزّن جاهز" : "فيه مصدر TorBox") + '">TorBox</span>';
+}
+function applyBadgeToCards(scene) {
+  if (!scene || !scene.id) return;
+  document.querySelectorAll('.card[data-act="scene"][data-id="' + String(scene.id).replace(/["\\]/g, "\\$&") + '"] .iw')
+    .forEach(iw => {
+      const old = iw.querySelector(".tbxb"); if (old) old.remove();
+      const html = badgeHTML(scene);
+      if (html) iw.insertAdjacentHTML("beforeend", html);
+    });
+}
+/* Light catalog search for the probe: sequential per catalog (no burst),
+   searchable catalogs first by title, scan fallback reuses the shared
+   scan cache so later films filter locally. */
+async function probeSearch(scene) {
+  const targets = (addons || []).flatMap(a => (a.manifest.catalogs || []).map(c => ({addon: a, cat: c})));
+  const searchable = c => (c.extraSupported || []).includes("search") || (c.extra || []).some(e => e.name === "search");
+  const out = {items: [], failed: 0, rateLimited: false, requests: 0};
+  const seen = new Set();
+  const push = (addon, metas) => {
+    for (const m of metas || []) {
+      const k = addon.url + "|" + m.type + "|" + m.id;
+      if (!seen.has(k)) { seen.add(k); out.items.push({addon, m}); }
+    }
+  };
+  const queries = [scene.title];
+  if (scene.studio && scene.studio.name) queries.push(scene.studio.name + " " + scene.title);
+  for (let qi = 0; qi < queries.length; qi++) {
+    const q = queries[qi];
+    for (const {addon, cat} of targets) {
+      const base = addonBase(addon.url) + "/catalog/" + cat.type + "/" + encodeURIComponent(cat.id);
+      if (searchable(cat)) {
+        out.requests++;
+        try {
+          const j = await fetchJSON(base + "/search=" + encodeURIComponent(q) + ".json");
+          if ((j.metas || []).length) { push(addon, j.metas); continue; }
+        } catch (e) {
+          out.failed++; if (e && e.status === 429) { out.rateLimited = true; return out; }
+          continue;
+        }
+      }
+      if (qi > 0) continue; /* second query: searchable catalogs only */
+      const before = scanCache.size;
+      const metas = await scanCatalog(addon, cat).catch(() => null);
+      if (metas === null) { out.failed++; continue; }
+      if (scanCache.size > before) out.requests++; /* scan pages, first time only */
+      const ql = String(scene.title || "").toLowerCase();
+      const qn = normTitle(scene.title);
+      const qw = titleWords(scene.title);
+      push(addon, metas.filter(m => {
+        const n = (m.name || "").toLowerCase();
+        if (n.includes(ql) || normTitle(m.name).includes(qn)) return true;
+        if (!qw.length) return false;
+        const nw = new Set(n.split(/[^a-z0-9]+/));
+        return qw.filter(w => nw.has(w)).length / qw.length >= 0.8;
+      }));
+    }
+    /* stop after first query if it already produced a scored match */
+    if (out.items.some(it => sceneScore(scene, it.m) >= 60)) break;
+  }
+  return out;
+}
+let badgePausedUntil = 0, badgeBackoffMs = 60000;
+async function probeScene(scene) {
+  if (readyP) { try { await readyP; } catch (e) {} }
+  if (!(addons || []).length) return null;
+  if (!streamProviders("movie", ["tt0", "x"]).length
+      && !(addons || []).some(a => resNames(a.manifest).includes("stream"))) return null;
+  const found = await probeSearch(scene);
+  if (found.rateLimited) throw Object.assign(Error("429"), {status: 429});
+  const scored = found.items
+    .map(it => ({...it, score: sceneScore(scene, it.m)}))
+    .filter(it => it.score >= 60)
+    .sort((a, b) => b.score - a.score);
+  if (!scored.length) {
+    if (!found.failed) setBadgeCache(scene, false, false);
+    return {has: false, requests: found.requests};
+  }
+  const top = scored[0].score;
+  const picks = scored.filter(it => it.score >= top - 10).slice(0, 3);
+  const ids = [...new Set(picks.map(it => String(it.m.id)))];
+  const res = await fetchStreams(picks[0].m.type || "movie", ids, true);
+  if (res.rateLimited) throw Object.assign(Error("429"), {status: 429});
+  if (res.streams.length) {
+    const cached = res.streams.some(isCachedStream);
+    setBadgeCache(scene, true, cached);
+    return {has: true, cached, requests: found.requests + res.requests};
+  }
+  if (res.providers && !res.failed && !found.failed) setBadgeCache(scene, false, false);
+  return {has: false, requests: found.requests + res.requests};
+}
+/* queue + observer */
+let badgeGetScene = null, badgeIO = null, badgeMO = null;
+const badgeQueue = [], badgeQueued = new Set(), badgeVisible = new Set(), badgeTimers = new Map();
+let badgeRunning = 0, badgeWakeT = null;
+const BADGE_MAX_PARALLEL = 2, BADGE_DWELL_MS = 350;
+function badgePump() {
+  if (badgeRunning >= BADGE_MAX_PARALLEL || !badgeQueue.length) return;
+  const wait = badgePausedUntil - Date.now();
+  if (wait > 0) {
+    if (!badgeWakeT) badgeWakeT = setTimeout(() => { badgeWakeT = null; badgePump(); }, wait + 50);
+    return;
+  }
+  const id = badgeQueue.shift();
+  badgeQueued.delete(id);
+  if (!badgeVisible.has(id)) { badgePump(); return; } /* scrolled away: skip */
+  const scene = badgeGetScene && badgeGetScene(id);
+  if (!scene || badgeState(scene)) { badgePump(); return; }
+  badgeRunning++;
+  probeScene(scene).catch(e => {
+    if (e && e.status === 429) {
+      if (Date.now() >= badgePausedUntil) {
+        badgePausedUntil = Date.now() + badgeBackoffMs;
+        badgeBackoffMs = Math.min(badgeBackoffMs * 2, 10 * 60000);
+      }
+    } else {
+      badgePausedUntil = Date.now() + 15000; /* quiet pause, nothing cached */
+    }
+  }).finally(() => {
+    badgeRunning--;
+    setTimeout(badgePump, 150);
+  });
+  badgePump();
+}
+function badgeEnqueue(id) {
+  if (badgeQueued.has(id)) return;
+  const scene = badgeGetScene && badgeGetScene(id);
+  if (!scene || badgeState(scene)) return;
+  badgeQueued.add(id); badgeQueue.push(id); badgePump();
+}
+function badgeScanCards() {
+  document.querySelectorAll('.card[data-act="scene"][data-id]').forEach(card => {
+    const id = card.dataset.id;
+    const scene = badgeGetScene && badgeGetScene(id);
+    if (scene) applyBadgeToCards(scene);
+    if (badgeIO && !card.dataset.tbxObs) { card.dataset.tbxObs = "1"; badgeIO.observe(card); }
+  });
+}
+let badgeScanT = null;
+function watchBadges(getScene) {
+  badgeGetScene = getScene;
+  if (badgeIO) { badgeScanCards(); return; }
+  badgeIO = new IntersectionObserver(entries => {
+    for (const en of entries) {
+      const id = en.target.dataset.id;
+      if (en.isIntersecting) {
+        badgeVisible.add(id);
+        if (!badgeTimers.has(id)) badgeTimers.set(id, setTimeout(() => {
+          badgeTimers.delete(id);
+          if (badgeVisible.has(id)) badgeEnqueue(id);
+        }, BADGE_DWELL_MS));
+      } else {
+        badgeVisible.delete(id);
+        const t = badgeTimers.get(id);
+        if (t) { clearTimeout(t); badgeTimers.delete(id); }
+        const qi = badgeQueue.indexOf(id);
+        if (qi >= 0) { badgeQueue.splice(qi, 1); badgeQueued.delete(id); }
+      }
+    }
+  }, {rootMargin: "200px 0px", threshold: 0.01});
+  badgeMO = new MutationObserver(() => {
+    if (badgeScanT) return;
+    badgeScanT = setTimeout(() => { badgeScanT = null; badgeScanCards(); }, 120);
+  });
+  badgeMO.observe(document.body, {childList: true, subtree: true});
+  badgeScanCards();
+}
+function refreshBadges() {
+  badgeScanCards();
+  badgeVisible.forEach(id => badgeEnqueue(id));
+}
+function badgeDebug() {
+  return {queue: badgeQueue.length, running: badgeRunning, visible: badgeVisible.size,
+    pausedMs: Math.max(0, badgePausedUntil - Date.now()),
+    cached: Object.keys(badgeCacheRead().e).length};
 }
 
 /* ---------- search results section ---------- */
@@ -936,6 +1198,7 @@ function init(opts) {
 
 window.TBX = {
   init, toast, searchInto, searchAddons, renderRows, renderInstalled, syncPull,
+  watchBadges, refreshBadges, badgeHTML, badgeDebug,
   mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons, deleteAddon, restoreBackup, updateSyncStatus,
   get addons() { return addons || []; },
   get syncText() { return syncText; }
