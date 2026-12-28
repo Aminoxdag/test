@@ -404,11 +404,12 @@ main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 #nav button.on{background:rgba(232,179,77,.16);color:#f5f5f7}
 #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#nav{left:50%;right:auto;transform:translateX(-50%);width:min(560px,calc(100% - 32px));border-radius:30px;padding:6px}main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}}
+#tbSrcBox{padding:2px 14px 14px}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261227-8"></script>
+<script src="torbox-addons.js?v=20261228-1"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -1166,11 +1167,11 @@ function sceneV(s) {
   const key = s.studio && CATALOG.map(c => c.key).find(k => S.sites && S.sites[k] && idsFor([k], false).includes(s.studio.id));
   const row = (k, v) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
   const link = (u, l, cls) => /^https?:\/\//.test(u) ? `<a class="btn ${cls}" style="text-decoration:none" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${l}</a>` : '';
-  return `<div class="cover">${im(s.coverImgs && s.coverImgs.length ? s.coverImgs : (s.bg || s.img))}</div><h2 class="ttl">${esc(s.title)}</h2>
+  return `<div class="cover" id="sceneCover">${im(s.coverImgs && s.coverImgs.length ? s.coverImgs : (s.bg || s.img))}</div><h2 class="ttl">${esc(s.title)}</h2>
 <div class="dim2">${esc([s.studio && s.studio.name, s.date].filter(Boolean).join('  /  '))}</div><div class="dbadges">${availBadges(s)}</div>
 <div class="row" style="margin:16px 0">${fileditchBtn(s, 'big')}${filesterBtn(s, 'big')}${filester4kBtn(s, 'big')}${fileditchExtBtn(s, 'big')}${(FILESTER[s.id]||FILEDITCH[s.id]) ? `<button class="btn randbtn" data-act="random">${t('another')}</button>` : ''}${link(s.url, t('source'), 'p')}${TV(s.trailer) ? '' : link(s.trailer, t('trailer'), '')}</div>
 ${TV(s.trailer) ? `<video class="tv" controls playsinline preload="metadata" poster="${esc((s.coverImgs && s.coverImgs[0]) || s.bg || s.img)}" src="${esc(s.trailer)}" onerror="this.remove()"></video>` : ''}
-<div class="panel"><button class="ph0" data-act="tbsrc" data-id="${esc(s.id)}"><span>🧩 مصادر TorBox (اختياري لمن عنده TorBox)</span><span>›</span></button><div id="tbSrcBox" hidden></div></div>
+<div class="panel"><button class="ph0" data-act="tbsrc" data-id="${esc(s.id)}"><span>🧩 مصادر TorBox</span><span>›</span></button><div id="tbSrcBox" hidden></div></div>
 <div id="sdesc">${descHTML(s)}</div>
 ${s.studio ? `<div class="srow" data-act="${key ? 'studio' : ''}" data-k="${key || ''}">${s.studio.logo ? `<img class="logo" referrerpolicy="no-referrer" src="${esc(s.studio.logo)}" alt="">` : '<div class="logo"></div>'}<div style="flex:1"><b>${esc(s.studio.name)}</b></div>${key ? '<span class="meta">›</span>' : ''}</div>` : ''}
 ${s.perfs.length ? `<h2>${t('cast')}</h2><div class="pg">${s.perfs.map(p => perfCard(p)).join('')}</div>` : ''}

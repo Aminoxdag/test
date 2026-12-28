@@ -527,35 +527,55 @@ async function rememberedKey() {
     return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: un(v.i)}, v.k, un(v.d)));
   } catch (e) { return ""; }
 }
+let inlineVideo=null, inlineRestore=null;
+function stopInline(){ if(inlineVideo){ try{inlineVideo.pause(); inlineVideo.removeAttribute("src"); inlineVideo.load();}catch(e){} inlineVideo=null; } }
+function closeInline(){ stopInline(); if(inlineRestore){ const r=inlineRestore; inlineRestore=null; r(); } }
+function playInline(url, title, actionsBox){
+  stopInline();
+  const cover=document.getElementById("sceneCover");
+  const dlg=document.getElementById("tbxItem");
+  let slot=null, restore=null;
+  if(cover && (!dlg || !dlg.open)){
+    if(!cover.dataset.posterHtml) cover.dataset.posterHtml=cover.innerHTML;
+    slot=cover; restore=()=>{ cover.innerHTML=cover.dataset.posterHtml||""; };
+  } else if(dlg && dlg.open){
+    slot=dlg.querySelector(".tbx-dcover");
+    if(slot){ if(!slot.dataset.posterHtml) slot.dataset.posterHtml=slot.innerHTML;
+      restore=()=>{ slot.innerHTML=slot.dataset.posterHtml||""; }; }
+  }
+  if(!slot){ toast("تعذّر فتح المشغّل هنا"); return false; }
+  inlineRestore=restore;
+  const v=el("video",{className:"tbx-video",controls:true,autoplay:true,playsInline:true,preload:"auto",src:url});
+  v.setAttribute("playsinline","");
+  const close=el("button",{type:"button",className:"tbx-vclose","aria-label":"إغلاق المشغّل والرجوع للصورة",textContent:"✕",onclick:closeInline});
+  const fail=el("p",{className:"tbx-note tbx-vfail",hidden:true,textContent:"ما اشتغل هذا المصدر داخل الصفحة (الصيغة أو الحجب). جرّب QuantumMPV أو VLC تحت."});
+  slot.replaceChildren(el("div",{className:"tbx-vwrap"},v,close),fail);
+  inlineVideo=v;
+  v.addEventListener("error",()=>{ fail.hidden=false; },{once:true});
+  v.play().catch(()=>{});
+  slot.scrollIntoView({behavior:"smooth",block:"start"});
+  return true;
+}
+document.addEventListener("visibilitychange",()=>{ if(document.hidden && inlineVideo) inlineVideo.pause(); });
 async function playStream(st, title, actionsBox) {
-  if (st.url) {
-    actionsBox.hidden = false;
+  const url=st.url||st.externalUrl;
+  if (url) {
+    playInline(url,title,actionsBox);
+    actionsBox.hidden=false;
     actionsBox.replaceChildren(
-      el("p", {className: "tbx-note", textContent: "اختر المشغّل:"}),
-      el("div", {className: "tbx-actions"},
-        el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "فتح في QuantumMPV",
-          onclick: () => openExternal(st.url, title, "com.quantummpv.app")}),
-        el("button", {type: "button", className: "tbx-btn", textContent: "فتح في VLC",
-          onclick: () => openExternal(st.url, title, "org.videolan.vlc")}),
-        el("button", {type: "button", className: "tbx-btn", textContent: "فتح في المتصفح",
-          onclick: () => window.open(st.url, "_blank", "noopener")})));
-    actionsBox.append(el("p", {className: "tbx-note",
-      textContent: "إذا ما فتح المشغّل، جرّب «فتح في المتصفح»."}));
-    actionsBox.scrollIntoView({behavior: "smooth", block: "nearest"});
+      el("div",{className:"tbx-actions tbx-ext"},
+        el("button",{type:"button",className:"tbx-btn",textContent:"QuantumMPV ↗",onclick:()=>openExternal(url,title,"com.quantummpv.app")}),
+        el("button",{type:"button",className:"tbx-btn",textContent:"VLC ↗",onclick:()=>openExternal(url,title,"org.videolan.vlc")})));
     return;
   }
-  if (st.externalUrl) { window.open(st.externalUrl, "_blank", "noopener"); return; }
   if (st.infoHash) {
     const key = await rememberedKey();
     if (!key) {
       actionsBox.hidden = false;
       actionsBox.replaceChildren(
-        el("p", {className: "tbx-note",
-          textContent: "هذا المصدر تورنت: يحتاج تسجيل دخول حساب TorBox الخادمي مع «تذكرني» على هذا الجهاز عشان يُضاف إلى TorBox ويشتغل."}),
+        el("p", {className: "tbx-note", textContent: "هذا المصدر تورنت ويحتاج دخول حساب TorBox مع «تذكرني»."}),
         el("div", {className: "tbx-actions"},
-          el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox",
-            onclick: () => openTorboxLogin()})));
-      actionsBox.scrollIntoView({behavior: "smooth", block: "nearest"});
+          el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox", onclick: () => openTorboxLogin()})));
       return;
     }
     const magnet = "magnet:?xt=urn:btih:" + st.infoHash + "&dn=" + encodeURIComponent((st.behaviorHints && st.behaviorHints.filename) || title || "");
@@ -565,11 +585,20 @@ async function playStream(st, title, actionsBox) {
       const r = await fetch(API + "/torrents/createtorrent", {method: "POST", headers: {Authorization: "Bearer " + key}, body: f});
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.success === false) throw Error(j.detail || j.error || "رفض TorBox الطلب");
-      toast("تمت إضافة التورنت إلى TorBox — تلقاه في صفحة حسابك");
+      toast("أُضيف إلى TorBox — تلقاه في صفحة حسابك");
     } catch (e) { toast(e.message || "تعذّرت الإضافة"); }
     return;
   }
   toast("هذا المصدر غير مدعوم هنا");
+}
+function streamMeta(st){
+  const raw=[st.name,st.title,st.description,(st.behaviorHints&&st.behaviorHints.filename)].filter(Boolean).join(" ");
+  const size=(raw.match(/\b\d+(?:\.\d+)?\s*(?:GB|MB|GiB|MiB)\b/i)||[])[0]||"";
+  const codec=/hevc|x265/i.test(raw)?"HEVC":(/x264|h\.?264/i.test(raw)?"H.264":"");
+  let file=(st.behaviorHints&&st.behaviorHints.filename)||String(st.title||st.description||st.name||"مصدر").split("\n")[0];
+  file=file.replace(/\[[^\]]*\]/g,"").trim();
+  const short=file.length>64?file.slice(0,38)+"…"+file.slice(-22):file;
+  return {size,codec,file,short};
 }
 /* Render quality chips + full stream list (never truncated) into box. */
 function renderStreams(box, streams, title) {
@@ -588,10 +617,14 @@ function renderStreams(box, streams, title) {
         onclick: () => { quality = q; draw(); }})));
     const shown = quality === "all" ? streams : streams.filter(st => st.q === quality);
     list.replaceChildren(...shown.map(st => {
-      const label = [st.name, st.title || st.description].filter(Boolean).join("\n") || "مصدر";
-      return el("button", {type: "button", className: "tbx-stream",
-        textContent: "▶ " + label + "\n" + st.provider,
-        onclick: () => playStream(st, title, actions)});
+      const m=streamMeta(st);
+      const top=[st.q,m.codec,m.size].filter(Boolean).join(" · ");
+      return el("button",{type:"button",className:"tbx-stream",title:m.file,onclick:()=>playStream(st,title,actions)},
+        el("span",{className:"tbx-play","aria-hidden":"true",textContent:"▶"}),
+        el("span",{className:"tbx-smain"},
+          el("b",{textContent:top}),
+          el("small",{textContent:m.short,dir:"auto"}),
+          el("small",{className:"tbx-prov",textContent:st.provider||""})));
     }));
   };
   draw();
@@ -645,8 +678,8 @@ async function openItem(addon, m) {
   d.replaceChildren(
     el("div", {className: "tbx-dh"},
       el("h2", {textContent: m.name || "", dir: "auto"}),
-      el("button", {type: "button", className: "tbx-btn", "aria-label": "إغلاق", textContent: "✕", onclick: () => d.close()})),
-    el("div", {className: "tbx-dtop"}, poster,
+      el("button", {type: "button", className: "tbx-btn", "aria-label": "إغلاق", textContent: "✕", onclick: () => { closeInline(); d.close(); }})),
+    el("div", {className: "tbx-dtop"}, el("div",{className:"tbx-dcover"},poster),
       el("div", {},
         el("p", {className: "tbx-note", textContent: [m.releaseInfo || m.year || "", m.imdbRating ? "★ " + m.imdbRating : "", addon.manifest.name].filter(Boolean).join("  ")}),
         desc)),
@@ -742,10 +775,8 @@ async function loadSceneSources(scene, box) {
     const picks = scored.filter(it => it.score >= top - 10).slice(0, 3);
     const ids = [...new Set(picks.map(it => String(it.m.id)))];
     const names = [...new Set(picks.map(it => it.m.name).filter(Boolean))];
-    const head = el("p", {className: "tbx-note",
-      textContent: "مصادر «" + (names.join("» / «") || scene.title) + "» من إضافاتك"
-        + (picks.length > 1 ? " (دمجت " + picks.length + " نتائج مطابقة لنفس الفيلم)" : "")
-        + " — كل المصادر دون قصّ، اختر الجودة ثم المصدر:"});
+    const head = el("p", {className: "tbx-note tbx-shead",
+      textContent: "اضغط أي مصدر ويشتغل فوق بدل الصورة."});
     const inner = el("div", {});
     box.replaceChildren(head, inner);
     await loadStreamsInto(inner, picks[0].m.type || "movie", ids, scene.title);
@@ -847,14 +878,23 @@ const CSS = `
 .tbx-addonrow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#111110;border:1px solid rgba(244,239,230,.14);border-radius:16px;padding:12px 14px;margin-top:10px}
 .tbx-addoninfo{min-width:0}.tbx-addoninfo b{display:block;overflow-wrap:anywhere}
 .tbx-addoninfo small{color:#a8a29a;display:block;margin-top:2px}
-.tbx-chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
-.tbx-chips button{min-height:48px;padding:0 16px;border-radius:999px;border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;font:inherit;font-weight:800;cursor:pointer}
+.tbx-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+.tbx-chips button{min-height:38px;padding:0 13px;font-size:13px;border-radius:999px;border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;font:inherit;font-weight:800;cursor:pointer}
 .tbx-chips button[aria-pressed="true"]{background:#f7f2e9;border-color:#f7f2e9;color:#0a0a0a}
-.tbx-streams{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;padding-bottom:4px}
-.tbx-stream{min-height:56px;padding:10px 14px;border-radius:14px;border:1px solid rgba(244,239,230,.14);background:#171716;color:#f4efe6;font:inherit;font-size:13.5px;font-weight:650;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere;cursor:pointer;line-height:1.5}
+.tbx-streams{display:flex;flex-direction:column;gap:7px;max-height:52vh;overflow:auto;padding-bottom:4px}
+.tbx-stream{display:flex;gap:11px;align-items:center;min-height:58px;padding:9px 12px;border-radius:14px;border:0;background:#111114;color:#f5f5f7;font:inherit;text-align:start;cursor:pointer}
+.tbx-play{flex:none;width:38px;height:38px;border-radius:50%;background:#e8b34d;color:#110c02;display:flex;align-items:center;justify-content:center;font-size:14px}
+.tbx-smain{min-width:0;display:flex;flex-direction:column;gap:1px}.tbx-smain b{font-size:14px}.tbx-smain small{color:#a0a0ab;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tbx-prov{opacity:.75}
+.tbx-shead{margin:4px 0 2px;font-size:13px}
+.tbx-vwrap{position:relative;background:#000;border-radius:0 0 14px 14px;overflow:hidden}
+.tbx-video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.tbx-vclose{position:absolute;top:10px;inset-inline-end:10px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(0,0,0,.68);color:#fff;font-size:17px;cursor:pointer;z-index:2}
+.tbx-vfail{padding:8px 14px;margin:0}
+.tbx-dcover{flex:none;width:104px}.tbx-dcover .tbx-vwrap{border-radius:14px}.tbx-dcover .tbx-video{aspect-ratio:2/3;object-fit:contain}
 .tbx-stream:active{border-color:#f4efe6}
-.tbx-actions{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 12px}
-.tbx-actions .tbx-btn{flex:1;min-height:56px;font-size:15.5px}
+.tbx-actions{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.tbx-actions .tbx-btn{flex:1;min-height:48px;font-size:14px}
+.tbx-ext .tbx-btn{min-height:44px;font-size:13.5px;background:#111114}
 dialog.tbx-dialog{border:1px solid rgba(244,239,230,.14);background:#111110;color:#f4efe6;border-radius:22px;max-width:min(640px,94vw);width:100%;max-height:88svh;overflow:auto;padding:18px}
 dialog.tbx-dialog::backdrop{background:rgba(0,0,0,.74)}
 .tbx-dh{display:flex;justify-content:space-between;align-items:center;gap:12px}
