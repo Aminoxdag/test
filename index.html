@@ -420,7 +420,7 @@ body .tbx-stream.on .tbx-play{background:#32d583;color:#04150c}
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261228-4"></script>
+<script src="torbox-addons.js?v=20261228-5"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -475,10 +475,11 @@ en:{submit:'Search',ok:'OK',noDesc:'No description available for this film.',tra
 };
 
 /* ================= STATE ================= */
-const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],defSel:null,hideUnknown:false,libOnly:false,fSort:'rel',fYear:'',fDur:'',fTag:'',token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
+const DEF = {lang:'ar',theme:'oled',type:'all',view:'grid',sel:[],allMode:false,defSel:null,hideUnknown:false,libOnly:false,fSort:'rel',fYear:'',fDur:'',fTag:'',token:'',hist:[],favP:{},favS:{},recP:[],recS:[],sites:null,sitesAt:0};
 let S = Object.assign({}, DEF);
 try { Object.assign(S, JSON.parse(localStorage.getItem(LS) || '{}')); } catch (e) {}
 if (S.defSel) S.sel = [...S.defSel];
+if (S.sel.length) S.allMode = false; /* «الكل» and a studio selection are mutually exclusive */
 let saveT = null;
 const saveNow = () => { clearTimeout(saveT); saveT = null; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {} };
 const save = () => { if (!saveT) saveT = setTimeout(saveNow, 250); };
@@ -733,13 +734,13 @@ function studioOK(sc, keys) {
 }
 
 /* ---------- Data fetchers ---------- */
-async function fetchScenes({q, page, signal, keys}) {
+async function fetchScenes({q, page, signal, keys, primaryOnly}) {
   keys = (keys || effSel());
   if (!keys.length) {
     const d = await api('/scenes', {q, page, per_page:24}, {signal});
     return {items:(d.data || []).map(normScene).filter(s => studioOK(s, [])), more:hasMore(d), page};
   }
-  const ids = idsFor(keys);
+  const ids = primaryOnly ? keys.map(k => (CATALOG.find(c => c.key === k) || {}).id).filter(Boolean) : idsFor(keys);
   const rs = await Promise.allSettled(ids.map(id => api('/scenes', {q, site_id:id, page, per_page:24}, {signal})));
   const ok = rs.filter(r => r.status === 'fulfilled').map(r => r.value);
   if (!ok.length) throw rs[0].reason;
@@ -769,11 +770,12 @@ async function fetchFilmo(id, page, signal) {
    per batch) so newest unmapped scenes don't starve the feed. Feed dedupes and
    page advances to the last scanned page, so infinite scroll continues cleanly. */
 async function fetchScenesLib(args) {
-  if (!S.libOnly) return fetchScenes(args);
+  const lib = S.libOnly || args.allBrowse; /* «الكل» browse = the whole 1,406-film library */
+  if (!lib) return fetchScenes(args);
   let page = args.page, more = true, scanned = 0;
   const seen = new Set(), items = [];
-  while (more && scanned < 11 && items.length < 24) {
-    const r = await fetchScenes({q:args.q, page, signal:args.signal, keys:args.keys});
+  while (more && scanned < (args.allBrowse ? 3 : 11) && items.length < 24) {
+    const r = await fetchScenes({q:args.q, page, signal:args.signal, keys:args.keys, primaryOnly:args.allBrowse});
     scanned++; more = r.more; page = r.page + 1;
     r.items.forEach(x => { if ((FILESTER[x.id]||FILEDITCH[x.id]) && !seen.has(x.id)) { seen.add(x.id); items.push(x); } });
   }
@@ -798,7 +800,7 @@ class Feed {
     finally { if (ctl === this.ctl) { this.busy = false; this.cb(); } }
   }
 }
-R.sf = new Feed((p, s) => fetchScenesLib({q:R.q, page:p, signal:s, keys:(effSel().length || R.q) ? effSel() : ['blacked','blackedraw']}), () => updateRes());
+R.sf = new Feed((p, s) => fetchScenesLib({q:R.q, page:p, signal:s, allBrowse:S.allMode && !R.q, keys:S.allMode ? (R.q ? [] : CATALOG.map(c => c.key)) : (effSel().length || R.q) ? effSel() : ['blacked','blackedraw']}), () => updateRes());
 R.pf = new Feed((p, s) => fetchPerformers(R.q, p, s), () => updateRes());
 let W = null;
 const obs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && W) W.next(); }, {rootMargin:'400px'});
@@ -927,7 +929,7 @@ function refreshStudioUI() {
   if (cur().v === 'studios') render();
 }
 function syncSearchUI() {
-  document.querySelectorAll('.quickrow .chip').forEach(x => { const on = S.sel.includes(x.dataset.k); x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); const nm = (CATALOG.find(c => c.key === x.dataset.k) || {}).name || ''; x.textContent = (on ? '✓ ' : '') + nm; });
+  document.querySelectorAll('.quickrow .chip').forEach(x => { const isAll = x.dataset.k === '__all'; const on = isAll ? !!S.allMode : S.sel.includes(x.dataset.k); x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); const nm = isAll ? t('all') : ((CATALOG.find(c => c.key === x.dataset.k) || {}).name || ''); x.textContent = (on ? '✓ ' : '') + nm; });
   document.querySelectorAll('.typeseg button').forEach(x => x.classList.toggle('on', S.type === x.dataset.k));
 }
 function onFilter() {
@@ -1007,7 +1009,7 @@ ${panelHTML()}
 <div class="set"><span>${t('tag')}</span><select id="ftag">${opt('', t('all'), R.ftag)}${POP_TAGS.map(x => opt(x, x, R.ftag)).join('')}</select></div></div>` : ''}</div></div>`;
 }
 const TV = u => /\.(mp4|webm)(\?|$)/i.test(u || '');
-const filterCount = () => (S.type !== 'all') + (R.sort !== 'rel') + S.sel.length + !!S.hideUnknown + !!S.libOnly + !!R.fy + !!R.fdur + !!R.ftag;
+const filterCount = () => (S.type !== 'all') + (R.sort !== 'rel') + S.sel.length + !!S.allMode + !!S.hideUnknown + !!S.libOnly + !!R.fy + !!R.fdur + !!R.ftag;
 const filtersActive = () => filterCount() > 0;
 const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddopt" data-g="${g}" data-k="${k}"><span>${l}</span><span class="ck">✓</span></button>`;
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
@@ -1019,7 +1021,7 @@ function searchV() {
 <button class="clr" data-act="clear" aria-label="clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 <div class="fwrap"><button class="fbtn ${filtersActive() ? 'f-on' : ''}" data-act="dd" aria-label="filters"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><i class="fcount">${filterCount() || ''}</i></button><div id="dd" class="dd">${ddHTML()}</div></div>
 <button class="go" data-act="submit"><span>${t('submit')}</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
-<div class="quickrow" role="group" aria-label="${t('studios')}">${CATALOG.map(c => `<button class="chip ${S.sel.includes(c.key) ? 'on' : ''}" data-act="quick" data-k="${c.key}" aria-pressed="${S.sel.includes(c.key)}">${S.sel.includes(c.key) ? '✓ ' : ''}${esc(c.name)}</button>`).join('')}</div>
+<div class="quickrow" role="group" aria-label="${t('studios')}">${CATALOG.map(c => `<button class="chip ${S.sel.includes(c.key) ? 'on' : ''}" data-act="quick" data-k="${c.key}" aria-pressed="${S.sel.includes(c.key)}">${S.sel.includes(c.key) ? '✓ ' : ''}${esc(c.name)}</button>`).join('')}<button class="chip ${S.allMode ? 'on' : ''}" data-act="allmode" data-k="__all" aria-pressed="${!!S.allMode}">${S.allMode ? '✓ ' : ''}${t('all')}</button></div>
 <div class="seg typeseg">${['all','scenes','performers'].map(k => `<button data-act="type" data-k="${k}" class="${S.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
 <div class="librow">${authChipHTML()}<button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button><button class="chip randchip randbtn" data-act="random">${t('random')}</button></div>
 <div class="tbrow"><button class="chip" data-act="addons"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-4px;margin-inline-end:8px"><path d="M9 3.5h6v3.2a2.3 2.3 0 1 0 3.2 2.3H21v6h-3.2a2.3 2.3 0 1 0-2.3 3.2V21h-6v-2.8a2.3 2.3 0 1 0-3.2-2.3H3v-6h3.2A2.3 2.3 0 1 0 9 6.7V3.5Z" stroke="#32d583" stroke-width="1.7" stroke-linejoin="round"/></svg>الإضافات</button><a class="chip acctchip" href="my-torbox/" title="حسابي ومكتبة TorBox" aria-label="حسابي TorBox"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#f4efe6" stroke-width="1.6"/><circle cx="12" cy="9.2" r="3.1" fill="#f4efe6"/><path d="M5.6 19.2c1.5-3 3.8-4.4 6.4-4.4s4.9 1.4 6.4 4.4" stroke="#f4efe6" stroke-width="1.8" stroke-linecap="round"/></svg>حسابي TorBox</a></div>
@@ -1044,14 +1046,33 @@ function runSearch(fromState) {
   if (hasQ && S.type !== 'scenes') R.pf.next();
   if (S.type !== 'performers' || !hasQ) R.sf.next();
   updateRes();
-  if (window.TBX) TBX.searchInto(hasQ && S.type !== 'performers' ? R.q : '', $('#addonRes'));
+  const ar = $('#addonRes'), res = $('#res');
+  if (ar && res) { if (S.allMode) res.before(ar); else res.after(ar); }
+  if (window.TBX && ar) {
+    if (S.allMode && hasQ && S.type !== 'performers') { ar.dataset.sig = 'search'; TBX.searchInto(R.q, ar, true); }
+    else if (S.allMode && !hasQ) {
+      /* Catalog rows load lazily when scrolled near, so «الكل» browse stays light. */
+      if (!(ar.dataset.sig || '').startsWith('rows')) {
+        ar.dataset.sig = 'rows-pending';
+        ar.innerHTML = `<h2 class="tbx-sech">${S.lang === 'ar' ? 'كتالوجات الإضافات' : 'Addon catalogs'}</h2>`;
+        const io = new IntersectionObserver(es => {
+          if (!es.some(e => e.isIntersecting)) return;
+          io.disconnect();
+          if (ar.dataset.sig !== 'rows-pending') return;
+          ar.dataset.sig = 'rows';
+          TBX.init().then(() => { if (S.allMode && !R.q && $('#addonRes') === ar) TBX.renderRows(ar); });
+        }, {rootMargin:'600px'});
+        io.observe(ar);
+      }
+    } else { ar.dataset.sig = ''; TBX.searchInto('', ar); }
+  }
 }
 function updateRes() {
   const dd = $('#dd'); const ddsig = S.type + '|' + R.sort; if (dd && dd.dataset.sig !== ddsig) { dd.dataset.sig = ddsig; dd.innerHTML = ddHTML(); } const fb = $('.fbtn'); if (fb) { fb.classList.toggle('f-on', filtersActive()); const fc = fb.querySelector('.fcount'); if (fc) fc.textContent = filterCount() || ''; } syncSearchUI();
   const el = $('#res'); if (!el) return;
   const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync();
   stLine(true);
-  if (!act) { el.innerHTML = histHTML() + `<h2>${t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
+  if (!act) { const libN = new Set([...Object.keys(FILESTER), ...Object.keys(FILEDITCH)]).size; el.innerHTML = histHTML() + `<h2>${S.allMode ? (S.lang === 'ar' ? 'مكتبتي (' + libN.toLocaleString('en') + ')' : 'My library (' + libN.toLocaleString('en') + ')') : t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
   let h = ''; W = null;
   if (S.type !== 'scenes' && R.q) {
     const pf = R.pf;
@@ -1267,12 +1288,13 @@ document.addEventListener('click', e => {
     case 'type': S.type = k; save(); syncSearchUI(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); if (cur().v === 'search') runSearch(true); break;
     case 'panel': R.panel = !R.panel; { const sp = $('#sp'); if (sp) sp.outerHTML = panelHTML(); } break;
     case 'adv': R.adv = !R.adv; if ($('#fpan')) $('#fpan').innerHTML = filtHTML(); break;
-    case 'selall': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
-    case 'vmg': S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
-    case 'selnone': S.sel = []; save(); refreshStudioUI(); onFilter(); break;
-    case 'resetf': S.sel = []; S.hideUnknown = false; S.libOnly = false; document.querySelectorAll('.libchip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.textContent = t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = false; } R.fy = ''; R.fdur = ''; R.ftag = ''; R.sort = 'rel'; saveFilters(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
-    case 'quick': S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); syncSearchUI(); refreshStudioUI(); onFilter(); break;
-    case 'sttoggle': S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); render(); break;
+    case 'allmode': S.allMode = true; S.sel = []; save(); syncSearchUI(); refreshStudioUI(); onFilter(); break;
+    case 'selall': S.allMode = false; S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
+    case 'vmg': S.allMode = false; S.sel = CATALOG.filter(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length).map(c => c.key); save(); refreshStudioUI(); onFilter(); break;
+    case 'selnone': S.allMode = false; S.sel = []; save(); refreshStudioUI(); onFilter(); break;
+    case 'resetf': S.allMode = false; S.sel = []; S.hideUnknown = false; S.libOnly = false; document.querySelectorAll('.libchip').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.textContent = t('libOnly'); }); { const lc = $('#libonly'); if (lc) lc.checked = false; } R.fy = ''; R.fdur = ''; R.ftag = ''; R.sort = 'rel'; saveFilters(); if (R.fo && $('#fpan')) $('#fpan').innerHTML = filtHTML(); if ($('#hu')) $('#hu').checked = false; refreshStudioUI(); onFilter(); break;
+    case 'quick': S.allMode = false; S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); syncSearchUI(); refreshStudioUI(); onFilter(); break;
+    case 'sttoggle': S.allMode = false; S.sel = S.sel.includes(k) ? S.sel.filter(x => x !== k) : [...S.sel, k]; save(); render(); break;
     case 'hq': R.q = el.dataset.q; if (cur().v !== 'search') root('search'); else render(); $('#q').value = R.q; runSearch(true); break;
     case 'clearhist': S.hist = []; save(); render(); break;
     case 'retry': { const f = k === undefined ? el.dataset.f : el.dataset.f; const feed = f === 'sf' ? R.sf : f === 'pf' ? R.pf : f === 'stf' ? ST.get(cur().a) : f === 'pvf' ? getPV(cur().a).feed : null;
@@ -1292,7 +1314,7 @@ document.addEventListener('input', e => {
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { clearTimeout(deb); addHist(e.target.value.trim()); runSearch(); e.target.blur(); } });
 document.addEventListener('change', e => {
   const el = e.target, id = el.id;
-  if (el.classList.contains('cbst')) { const k = el.dataset.k; S.sel = el.checked ? [...new Set([...S.sel, k])] : S.sel.filter(x => x !== k); save(); document.querySelectorAll('.scount').forEach(x => x.textContent = S.sel.length); onFilter(); }
+  if (el.classList.contains('cbst')) { const k = el.dataset.k; S.allMode = false; S.sel = el.checked ? [...new Set([...S.sel, k])] : S.sel.filter(x => x !== k); save(); document.querySelectorAll('.scount').forEach(x => x.textContent = S.sel.length); onFilter(); }
   else if (id === 'hu') { S.hideUnknown = el.checked; save(); onFilter(); }
   else if (id === 'libonly') { S.libOnly = el.checked; save(); document.querySelectorAll('.libchip').forEach(x => { x.classList.toggle('on', S.libOnly); x.setAttribute('aria-pressed', String(!!S.libOnly)); x.textContent = (S.libOnly ? '✓ ' : '') + t('libOnly'); }); onFilter(); }
   else if (id === 'sort') { R.sort = el.value; saveFilters(); updateRes(); if (cur().v === 'studio') updateST(); if (cur().v === 'perf') updatePV(); }

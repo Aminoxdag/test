@@ -826,12 +826,12 @@ store.del("tbx.badge.v1");
 
 /* ---------- search results section ---------- */
 let lastSearchSig = "";
-async function searchInto(q, container) {
+async function searchInto(q, container, force) {
   if (!container) return;
   q = String(q || "").trim();
   const sig = q + "|" + (addons || []).length;
   if (!q) { container.replaceChildren(); lastSearchSig = ""; return; }
-  if (sig === lastSearchSig && container.children.length) return;
+  if (!force && sig === lastSearchSig && container.children.length) return;
   lastSearchSig = sig;
   container.replaceChildren(
     el("h2", {className: "tbx-sech", textContent: "نتائج الإضافات"}),
