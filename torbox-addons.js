@@ -57,7 +57,7 @@ function renderSyncInto(n, txt) {
   if (!n) return;
   n.textContent = "";
   const span = document.createElement("span"); span.textContent = txt; n.append(span);
-  if (txt && txt.startsWith("⚠️")) {
+  if (txt && txt.startsWith("حساب TorBox غير")) {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = "تسجيل دخول حساب TorBox";
     b.style.cssText = "display:block;width:100%;min-height:56px;margin-top:12px;border-radius:14px;border:0;background:#f7f2e9;color:#0a0a0a;font:inherit;font-size:17px;font-weight:800;cursor:pointer";
@@ -279,13 +279,13 @@ async function syncPull() {
 function updateSyncStatus(state) {
   const n = (addons || []).length, p = (pendingAddons || []).length;
   if (state === "linked" && sbSession)
-    setSync("🔗 إضافاتك (" + n + ") مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ") ومحفوظة فيه؛ ما تنحذف بالمزامنة أو الخروج أو تغيير الجهاز، ولا ينقص منها شيء إلا حذف صريح منك.");
+    setSync("إضافاتك (" + n + ") مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ") ومحفوظة فيه؛ ما تنحذف بالمزامنة أو الخروج أو تغيير الجهاز، ولا ينقص منها شيء إلا حذف صريح منك.");
   else if (state === "novault")
     setSync("حساب TorBox ما عنده خزنة بعد؛ إضافاتك (" + n + ") معلّقة على الجهاز وستُرتبط بحساب TorBox فور إنشاء الخزنة وتسجيل الدخول.");
   else if (sbSession)
-    setSync("🔗 إضافاتك مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ")؛ جارٍ المزامنة…");
+    setSync("إضافاتك مرتبطة بحساب TorBox الخادمي (" + (sbSession.email || "") + ")؛ جارٍ المزامنة…");
   else
-    setSync("⚠️ حساب TorBox غير مسجّل دخول هنا: إضافاتك (" + n + ") معلّقة على هذا الجهاز فقط ولم تُربط بحساب TorBox بعد. حساب TorBox منفصل عن حساب المفضلة. سجّل دخولك بالزر تحت عشان ترتبط بحسابك وما تنحذف أبدًا.");
+    setSync("حساب TorBox غير مسجّل دخول هنا: إضافاتك (" + n + ") معلّقة على هذا الجهاز فقط ولم تُربط بحساب TorBox بعد. حساب TorBox منفصل عن حساب المفضلة. سجّل دخولك بالزر تحت عشان ترتبط بحسابك وما تنحذف أبدًا.");
 }
 async function installAddon(url, quiet) {
   url = String(url || "").trim().replace(/^stremio:\/\//, "https://");
@@ -366,7 +366,7 @@ function backupSection() {
   const list = serverBackups && serverBackups.length ? serverBackups
     : (addonsOwner ? (store.get("tbx.addonsBackups." + addonsOwner) || []) : []);
   if (!list.length) return wrap;
-  wrap.append(el("p", {className: "tbx-note", textContent: "🛟 نسخ احتياطية محفوظة داخل حسابك (الاسترجاع يدمج ولا يحذف الحالي):"}));
+  wrap.append(el("p", {className: "tbx-note", textContent: "نسخ احتياطية محفوظة داخل حسابك (الاسترجاع يدمج ولا يحذف الحالي):"}));
   list.forEach((b, i) => {
     const when = b.at ? new Date(b.at).toLocaleString("ar", {dateStyle: "medium", timeStyle: "short"}) : "";
     wrap.append(el("div", {className: "tbx-addonrow"},
@@ -619,8 +619,8 @@ function renderStreams(box, streams, title) {
     list.replaceChildren(...shown.map(st => {
       const m=streamMeta(st);
       const top=[st.q,m.codec,m.size].filter(Boolean).join(" · ");
-      return el("button",{type:"button",className:"tbx-stream",title:m.file,onclick:()=>playStream(st,title,actions)},
-        el("span",{className:"tbx-play","aria-hidden":"true",textContent:"▶"}),
+      return el("button",{type:"button",className:"tbx-stream",title:m.file,onclick:(e)=>{list.querySelectorAll(".tbx-stream.on").forEach(n=>n.classList.remove("on"));e.currentTarget.classList.add("on");playStream(st,title,actions)}},
+        el("span",{className:"tbx-play","aria-hidden":"true"}),
         el("span",{className:"tbx-smain"},
           el("b",{textContent:top}),
           el("small",{textContent:m.short,dir:"auto"}),
@@ -639,7 +639,7 @@ async function loadStreamsInto(box, type, id, title) {
       || ids.some(x => a.manifest.idPrefixes.some(p => x.startsWith(p)))));
   if (!providers.length) {
     box.replaceChildren(el("p", {className: "tbx-note",
-      textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «🧩 الإضافات»."}));
+      textContent: "لا توجد إضافة مصادر مثبتة لهذا النوع. ثبّت إضافة stream مثل Torrentio برابط manifest.json من قسم «الإضافات»."}));
     return;
   }
   const jobs = [];
@@ -674,7 +674,7 @@ async function openItem(addon, m) {
   if (poster) poster.onerror = () => poster.remove();
   const desc = el("p", {className: "tbx-note", textContent: m.description || ""});
   const eps = el("select", {className: "tbx-input", hidden: true, "aria-label": "اختر الحلقة"});
-  const streamsBox = el("div", {});
+  const streamsBox = el("div", {className: "tbx-srcbox"});
   d.replaceChildren(
     el("div", {className: "tbx-dh"},
       el("h2", {textContent: m.name || "", dir: "auto"}),
@@ -739,7 +739,7 @@ async function loadSceneSources(scene, box) {
     const logged = !!store.get("tbx.sbSession");
     box.replaceChildren(
       el("p", {className: "tbx-note", textContent: logged
-        ? "ما عندك إضافات مثبتة بعد. ثبّت إضافة مصادر من قسم «🧩 الإضافات» عشان تظهر مصادر TorBox هنا."
+        ? "ما عندك إضافات مثبتة بعد. ثبّت إضافة مصادر من قسم «الإضافات» عشان تظهر مصادر TorBox هنا."
         : "مصادر TorBox تحتاج تسجيل دخول حساب TorBox الخادمي وإضافة مصادر مثبتة. سجّل دخولك عشان ترتبط إضافاتك بحسابك وتظهر مصادرها هنا."}),
       logged ? null : el("div", {className: "tbx-actions"},
         el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox",
@@ -799,20 +799,20 @@ async function searchInto(q, container) {
   if (sig === lastSearchSig && container.children.length) return;
   lastSearchSig = sig;
   container.replaceChildren(
-    el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات"}),
+    el("h2", {className: "tbx-sech", textContent: "نتائج الإضافات"}),
     el("p", {className: "tbx-note", textContent: "جارٍ البحث في إضافاتك…"}));
   const items = await searchAddons(q).catch(() => []);
   if (sig !== lastSearchSig) return;
   if (!items.length) {
     container.replaceChildren(
-      el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات"}),
+      el("h2", {className: "tbx-sech", textContent: "نتائج الإضافات"}),
       el("p", {className: "tbx-note", textContent: (addons || []).length
         ? "لا توجد نتائج من إضافاتك عن «" + q + "»."
-        : "ما عندك إضافات بعد؛ ثبّتها من قسم «🧩 الإضافات» وبيشملها البحث هنا."}));
+        : "ما عندك إضافات بعد؛ ثبّتها من قسم «الإضافات» وبيشملها البحث هنا."}));
     return;
   }
   container.replaceChildren(
-    el("h2", {className: "tbx-sech", textContent: "🧩 نتائج الإضافات (" + items.length + ")"}),
+    el("h2", {className: "tbx-sech", textContent: "نتائج الإضافات (" + items.length + ")"}),
     el("div", {className: "tbx-grid"}, ...items.map(({addon, m}) => card(addon, m))));
 }
 
@@ -883,7 +883,13 @@ const CSS = `
 .tbx-chips button[aria-pressed="true"]{background:#f7f2e9;border-color:#f7f2e9;color:#0a0a0a}
 .tbx-streams{display:flex;flex-direction:column;gap:7px;max-height:52vh;overflow:auto;padding-bottom:4px}
 .tbx-stream{display:flex;gap:11px;align-items:center;min-height:58px;padding:9px 12px;border-radius:14px;border:0;background:#111114;color:#f5f5f7;font:inherit;text-align:start;cursor:pointer}
-.tbx-play{flex:none;width:38px;height:38px;border-radius:50%;background:#e8b34d;color:#110c02;display:flex;align-items:center;justify-content:center;font-size:14px}
+.tbx-play{flex:none;width:38px;height:38px;border-radius:50%;background:#e8b34d;color:#110c02;display:flex;align-items:center;justify-content:center}
+.tbx-play::before{content:"";margin-inline-start:3px;border-style:solid;border-width:6px 0 6px 10px;border-color:transparent transparent transparent currentColor}
+.tbx-srcbox{margin-top:16px;border:1.5px dashed rgba(50,213,131,.65);border-radius:20px;padding:6px 14px 14px;background:linear-gradient(180deg,rgba(50,213,131,.05),rgba(50,213,131,.015) 55%,transparent);box-shadow:0 0 0 1px rgba(50,213,131,.06),0 10px 34px -18px rgba(50,213,131,.45)}
+.tbx-stream{border:1px solid rgba(255,255,255,.05)}
+.tbx-stream.on{border-color:rgba(50,213,131,.8);background:rgba(50,213,131,.09)}
+.tbx-stream.on .tbx-play{background:#32d583;color:#04150c}
+.tbx-chips button[aria-pressed="true"]{background:#32d583;border-color:#32d583;color:#04150c}
 .tbx-smain{min-width:0;display:flex;flex-direction:column;gap:1px}.tbx-smain b{font-size:14px}.tbx-smain small{color:#a0a0ab;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tbx-prov{opacity:.75}
 .tbx-shead{margin:4px 0 2px;font-size:13px}
 .tbx-vwrap{position:relative;background:#000;border-radius:0 0 14px 14px;overflow:hidden}

@@ -405,11 +405,22 @@ main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}
 #toast{bottom:calc(104px + env(safe-area-inset-bottom))}
 @media(min-width:760px){#nav{left:50%;right:auto;transform:translateX(-50%);width:min(560px,calc(100% - 32px));border-radius:30px;padding:6px}main{padding-bottom:calc(132px + env(safe-area-inset-bottom))}}
 #tbSrcBox{padding:2px 14px 14px}
+
+/* TorBox sources: green dotted frame, no emoji (Ooi 2026-12-28) */
+.panel.tbpanel{border:1.5px dashed rgba(50,213,131,.65);border-radius:20px;background:linear-gradient(180deg,rgba(50,213,131,.05),rgba(50,213,131,.015) 55%,transparent),#09090b;box-shadow:0 0 0 1px rgba(50,213,131,.06),0 10px 34px -18px rgba(50,213,131,.45)}
+.panel.tbpanel .ph0{min-height:54px}
+.panel.tbpanel .tbchev{color:#32d583;font-size:22px;line-height:1;transition:transform .2s}
+.panel.tbpanel.open .tbchev{transform:rotate(90deg)}
+#tbSrcBox{border-top:1px dashed rgba(50,213,131,.28);padding:12px 14px 14px}
+body .tbx-chips button[aria-pressed="true"]{background:#32d583;border-color:#32d583;color:#04150c}
+body .tbx-stream{border:1px solid rgba(255,255,255,.05)}
+body .tbx-stream.on{border-color:rgba(50,213,131,.8);background:rgba(50,213,131,.09)}
+body .tbx-stream.on .tbx-play{background:#32d583;color:#04150c}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261228-1"></script>
+<script src="torbox-addons.js?v=20261228-2"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -957,7 +968,7 @@ function render() {
   else if (c.v === 'scene') { body = sceneV(SC.get(c.a)); loadFull(c.a); }
   else if (c.v === 'perf') { title = (PF.get(c.a) || {}).name || ''; body = perfV(c.a); }
   else if (c.v === 'studio') { title = (CATALOG.find(x => x.key === c.a) || {}).name || ''; body = studioV(c.a); }
-  else if (c.v === 'addons') { title = '🧩 الإضافات'; body = addonsV(); }
+  else if (c.v === 'addons') { title = 'الإضافات'; body = addonsV(); }
   const idle = c.v === 'search' && !heroOn();
   const fv = (c.v === 'scene' || c.v === 'perf') ? `<button class="fav ${(c.v === 'scene' ? S.favS : S.favP)[c.a] ? 'on' : ''}" data-act="fav" aria-label="fav">${HEART}</button>` : '';
   const hdr = (sub || c.v !== 'search') ? `<header>${sub ? `<button class="back" data-act="back" aria-label="back">${S.lang === 'ar' ? '→' : '←'}</button>` : ''}<h1>${esc(title)}</h1><div class="hi">${fv}${authChipHTML()}</div></header>` : '';
@@ -1011,7 +1022,7 @@ function searchV() {
 <div class="quickrow" role="group" aria-label="${t('studios')}">${CATALOG.map(c => `<button class="chip ${S.sel.includes(c.key) ? 'on' : ''}" data-act="quick" data-k="${c.key}" aria-pressed="${S.sel.includes(c.key)}">${S.sel.includes(c.key) ? '✓ ' : ''}${esc(c.name)}</button>`).join('')}</div>
 <div class="seg typeseg">${['all','scenes','performers'].map(k => `<button data-act="type" data-k="${k}" class="${S.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
 <div class="librow">${authChipHTML()}<button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button><button class="chip randchip randbtn" data-act="random">${t('random')}</button></div>
-<div class="tbrow"><button class="chip" data-act="addons">🧩 الإضافات</button><a class="chip acctchip" href="my-torbox/" title="حسابي ومكتبة TorBox" aria-label="حسابي TorBox"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#f4efe6" stroke-width="1.6"/><circle cx="12" cy="9.2" r="3.1" fill="#f4efe6"/><path d="M5.6 19.2c1.5-3 3.8-4.4 6.4-4.4s4.9 1.4 6.4 4.4" stroke="#f4efe6" stroke-width="1.8" stroke-linecap="round"/></svg>حسابي TorBox</a></div>
+<div class="tbrow"><button class="chip" data-act="addons"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-4px;margin-inline-end:8px"><path d="M9 3.5h6v3.2a2.3 2.3 0 1 0 3.2 2.3H21v6h-3.2a2.3 2.3 0 1 0-2.3 3.2V21h-6v-2.8a2.3 2.3 0 1 0-3.2-2.3H3v-6h3.2A2.3 2.3 0 1 0 9 6.7V3.5Z" stroke="#32d583" stroke-width="1.7" stroke-linejoin="round"/></svg>الإضافات</button><a class="chip acctchip" href="my-torbox/" title="حسابي ومكتبة TorBox" aria-label="حسابي TorBox"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#f4efe6" stroke-width="1.6"/><circle cx="12" cy="9.2" r="3.1" fill="#f4efe6"/><path d="M5.6 19.2c1.5-3 3.8-4.4 6.4-4.4s4.9 1.4 6.4 4.4" stroke="#f4efe6" stroke-width="1.8" stroke-linecap="round"/></svg>حسابي TorBox</a></div>
 <div id="st" class="stl"></div><div id="fpan">${R.fo ? filtHTML() : ''}</div><div id="res"></div><div id="addonRes"></div>`;
 }
 function stLine(act) {
@@ -1171,7 +1182,7 @@ function sceneV(s) {
 <div class="dim2">${esc([s.studio && s.studio.name, s.date].filter(Boolean).join('  /  '))}</div><div class="dbadges">${availBadges(s)}</div>
 <div class="row" style="margin:16px 0">${fileditchBtn(s, 'big')}${filesterBtn(s, 'big')}${filester4kBtn(s, 'big')}${fileditchExtBtn(s, 'big')}${(FILESTER[s.id]||FILEDITCH[s.id]) ? `<button class="btn randbtn" data-act="random">${t('another')}</button>` : ''}${link(s.url, t('source'), 'p')}${TV(s.trailer) ? '' : link(s.trailer, t('trailer'), '')}</div>
 ${TV(s.trailer) ? `<video class="tv" controls playsinline preload="metadata" poster="${esc((s.coverImgs && s.coverImgs[0]) || s.bg || s.img)}" src="${esc(s.trailer)}" onerror="this.remove()"></video>` : ''}
-<div class="panel"><button class="ph0" data-act="tbsrc" data-id="${esc(s.id)}"><span>🧩 مصادر TorBox</span><span>›</span></button><div id="tbSrcBox" hidden></div></div>
+<div class="panel tbpanel"><button class="ph0" data-act="tbsrc" data-id="${esc(s.id)}"><span><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-4px;margin-inline-end:8px"><path d="M9 3.5h6v3.2a2.3 2.3 0 1 0 3.2 2.3H21v6h-3.2a2.3 2.3 0 1 0-2.3 3.2V21h-6v-2.8a2.3 2.3 0 1 0-3.2-2.3H3v-6h3.2A2.3 2.3 0 1 0 9 6.7V3.5Z" stroke="#32d583" stroke-width="1.7" stroke-linejoin="round"/></svg>مصادر TorBox</span><span class="tbchev">›</span></button><div id="tbSrcBox" hidden></div></div>
 <div id="sdesc">${descHTML(s)}</div>
 ${s.studio ? `<div class="srow" data-act="${key ? 'studio' : ''}" data-k="${key || ''}">${s.studio.logo ? `<img class="logo" referrerpolicy="no-referrer" src="${esc(s.studio.logo)}" alt="">` : '<div class="logo"></div>'}<div style="flex:1"><b>${esc(s.studio.name)}</b></div>${key ? '<span class="meta">›</span>' : ''}</div>` : ''}
 ${s.perfs.length ? `<h2>${t('cast')}</h2><div class="pg">${s.perfs.map(p => perfCard(p)).join('')}</div>` : ''}
@@ -1246,7 +1257,7 @@ document.addEventListener('click', e => {
     case 'filester': break;
     case 'filester4k': break; /* plain anchor: opens Filester 4K in a new tab, no card navigation */
     case 'addons': go('addons'); break;
-    case 'tbsrc': { const box = $('#tbSrcBox'); if (box) { box.hidden = !box.hidden; if (!box.hidden && window.TBX) TBX.loadSceneSources(SC.get(id), box); } break; }
+    case 'tbsrc': { const box = $('#tbSrcBox'); if (box) { box.hidden = !box.hidden; box.closest('.tbpanel')?.classList.toggle('open', !box.hidden); if (!box.hidden && window.TBX) TBX.loadSceneSources(SC.get(id), box); } break; }
     case 'playhere': openPlayer(id); break;
     case 'closeplayer': closePlayer(); break;
     case 'random': closePlayer(); randomFilm(); break; /* plain anchor: opens Filester in a new tab, no card navigation */
