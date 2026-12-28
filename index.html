@@ -416,16 +416,11 @@ body .tbx-chips button[aria-pressed="true"]{background:#32d583;border-color:#32d
 body .tbx-stream{border:1px solid rgba(255,255,255,.05)}
 body .tbx-stream.on{border-color:rgba(50,213,131,.8);background:rgba(50,213,131,.09)}
 body .tbx-stream.on .tbx-play{background:#32d583;color:#04150c}
-/* TorBox source badge on cards: dotted green, filled when cached [+TB] ready */
-.obadge.tbxb{top:46px;inset-inline-start:10px;color:#32d583;border:1.5px dotted rgba(50,213,131,.85);background:rgba(4,21,12,.72);letter-spacing:.02em}
-.obadge.tbxb::before{content:"";width:7px;height:7px;border-radius:50%;background:#32d583;margin-inline-end:6px;flex:none}
-.obadge.tbxb.tbready{background:#32d583;color:#04150c;border-style:solid;border-color:#32d583}
-.obadge.tbxb.tbready::before{background:#04150c}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261228-3"></script>
+<script src="torbox-addons.js?v=20261228-4"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -878,7 +873,7 @@ async function randomFilm() {
   finally { randBusy = false; document.querySelectorAll('.randbtn').forEach(b => { b.disabled = false; if (b.dataset.old) b.textContent = b.dataset.old; }); }
 }
 const cardPill = s => FILEDITCH[s.id] ? `<button class="playpill" data-act="playhere" data-id="${esc(s.id)}">▶ ${S.lang === 'ar' ? 'تشغيل هنا' : 'Play here'}</button>` : FILESTER[s.id] ? `<a class="playpill" data-act="filester" href="${esc(filesterUrl(FILESTER[s.id]))}" target="_blank" rel="noopener noreferrer">Filester ↗</a>` : FILESTER4K[s.id] ? `<a class="playpill" data-act="filester4k" href="${esc(filesterUrl(Array.isArray(FILESTER4K[s.id]) ? FILESTER4K[s.id][0] : FILESTER4K[s.id]))}" target="_blank" rel="noopener noreferrer">Filester 4K ↗</a>` : '';
-const sceneCard = s => { const ar = S.lang === 'ar'; const have = !!(FILESTER[s.id] || FILEDITCH[s.id] || FILESTER4K[s.id]); return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge avail${have ? '' : ' none'}">${have ? `✓ ${ar ? 'موجود' : 'Available'}` : (ar ? 'غير موجود' : 'Not available')}</span>${FILESTER4K[s.id] ? '<span class="obadge k4o">4K</span>' : ''}${window.TBX && TBX.badgeHTML ? TBX.badgeHTML(s) : ''}<div class="cardfoot"><h3 dir="auto">${esc(s.title)}</h3><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`; };
+const sceneCard = s => { const ar = S.lang === 'ar'; const have = !!(FILESTER[s.id] || FILEDITCH[s.id] || FILESTER4K[s.id]); return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge avail${have ? '' : ' none'}">${have ? `✓ ${ar ? 'موجود' : 'Available'}` : (ar ? 'غير موجود' : 'Not available')}</span>${FILESTER4K[s.id] ? '<span class="obadge k4o">4K</span>' : ''}<div class="cardfoot"><h3 dir="auto">${esc(s.title)}</h3><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`; };
 const perfCard = p => { const pf = PF.get(p.id) || {}; const imgs = (p.imgs && p.imgs.length) ? p.imgs : ((pf.imgs && pf.imgs.length) ? pf.imgs : (p.img || pf.img || '')); const al = (pf.aliases || p.aliases || []).find(a => a && a !== p.name); return `<div class="pc" data-act="perf" data-id="${esc(p.id)}">${im(imgs, 'pi', p.name, true)}<p>${esc(p.name)}</p>${al ? `<small>${esc(al)}</small>` : ''}</div>`; };
 const skel = n => `<div class="${S.view === 'list' ? 'list' : 'grid'}">${'<div class="card"><div class="iw"><div class="im sk"></div></div></div>'.repeat(n)}</div>`;
 const errBox = (e, name) => `<div class="err"><span>${esc(errMsg(e))}</span><button class="btn" data-act="retry" data-f="${name}">${t('retry')}</button></div>`;
@@ -1637,7 +1632,7 @@ function initAuth() {
 /* ================= START ================= */
 render();
 runSearch(true);
-if (window.TBX) { TBX.watchBadges(id => SC.get(id)); TBX.init().then(() => TBX.refreshBadges()); }
+if (window.TBX) TBX.init();
 const idleLater = (fn, t) => { if (window.requestIdleCallback) requestIdleCallback(fn, {timeout:t || 2500}); else setTimeout(fn, 1200); };
 idleLater(() => loadFirebase(), 3500);
 if (CATALOG.every(c => S.sites && S.sites[c.key] && S.sites[c.key].ids.length)) idleLater(() => resolveStudios(false), 4000);
