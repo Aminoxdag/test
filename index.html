@@ -1092,9 +1092,19 @@ const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, 
 /* ===== بحث في TorBox: أفلام مؤدٍّ/ة في استوديو مختار فيها مصدر +TB شغال =====
    الفحص فقط عند ضغط الزر، لا فحص مسبق على البطاقات. */
 const TBQ = {active:false, phase:'', q:'', keys:[], perf:null, cands:[], scenes:[], total:0,
-  idx:0, checked:0, found:[], running:false, cancel:false, rate:false, sort:'new', msg:'', logged:false};
+  idx:0, checked:0, found:[], failed:[], running:false, cancel:false, rate:false, sort:'new', msg:'', logged:false, retry:'', errCode:''};
 const TB_MAX = 200, TB_ASK = 60;
 function tbStudioNames() { return TBQ.keys.map(k => (CATALOG.find(c => c.key === k) || {}).name || k).join(' + '); }
+function tbErr(stage, e) {
+  const ar = S.lang === 'ar';
+  const where = {name: ar ? 'وقف عند بحث الاسم' : 'Stopped while searching the name',
+    films: ar ? 'وقف عند جلب الأفلام' : 'Stopped while loading films',
+    sources: ar ? 'وقف عند فحص المصادر' : 'Stopped while checking sources'}[stage] || (ar ? 'وقف البحث' : 'Search stopped');
+  TBQ.phase = 'msg'; TBQ.logged = true; TBQ.retry = stage === 'name' ? 'search' : stage;
+  TBQ.errCode = e && e.code === 'http' ? String(e.extra) : '';
+  const what = e && e.code === 'http' ? (ar ? 'خادم الأفلام رفض الطلب' : 'the film server rejected the request') : errMsg(e);
+  TBQ.msg = where + ': ' + what + (ar ? '. اضغط «إعادة المحاولة» ويكمل من نفس الخطوة.' : '. Press retry to continue from this step.');
+}
 function syncTBBtn() {
   const b = document.querySelector('.tbsearch'); if (!b) return;
   const q = ($('#q') || {value:R.q}).value.trim();
@@ -1118,7 +1128,8 @@ function tbPanelHTML() {
   const title = TBQ.perf ? `${esc(TBQ.perf.name)} · ${esc(tbStudioNames())}` : esc(tbStudioNames());
   let body = '';
   if (TBQ.phase === 'msg') {
-    body = `<p class="tbnote">${esc(TBQ.msg)}</p><div class="tbacts">
+    body = `<p class="tbnote">${esc(TBQ.msg)}${TBQ.errCode ? ` <small style="opacity:.6">(${esc(TBQ.errCode)})</small>` : ''}</p><div class="tbacts">
+      ${TBQ.retry ? `<button class="btn tbgo" data-act="tb-retry">${ar ? 'إعادة المحاولة' : 'Retry'}</button>` : ''}
       ${TBQ.logged ? '' : `<button class="btn tbgo" data-act="tb-login">${ar ? 'تسجيل دخول حساب TorBox الخادمي' : 'Sign in to TorBox server account'}</button>`}
       <button class="btn" data-act="addons">${ar ? 'الإضافات' : 'Addons'}</button></div>`;
   } else if (TBQ.phase === 'pick') {
@@ -1135,12 +1146,13 @@ function tbPanelHTML() {
       ? (ar ? 'وقف الفحص: الإضافات طلبت التهدئة (429). انتظر شوي ثم استأنف، واللي انفحص محفوظ.' : 'Paused: rate limited (429). Resume in a bit.')
       : TBQ.running ? (ar ? `فحص ${TBQ.checked} من ${TBQ.scenes.length} · وُجد ${TBQ.found.length} فيه +TB` : `Checked ${TBQ.checked}/${TBQ.scenes.length} · found ${TBQ.found.length}`)
       : TBQ.cancel ? (ar ? `أُلغي عند ${TBQ.checked} من ${TBQ.scenes.length} · وُجد ${TBQ.found.length} فيه +TB` : `Cancelled at ${TBQ.checked}/${TBQ.scenes.length}`)
-      : (ar ? `انتهى: فُحص ${TBQ.checked} فيلمًا، ${TBQ.found.length} منها فيه مصدر +TB شغال` : `Done: ${TBQ.found.length} with +TB`);
+      : (ar ? `انتهى: فُحص ${TBQ.checked} فيلمًا، ${TBQ.found.length} منها فيه مصدر +TB شغال${TBQ.failed.length ? `، وتعذّر فحص ${TBQ.failed.length}` : ''}` : `Done: ${TBQ.found.length} with +TB${TBQ.failed.length ? `, ${TBQ.failed.length} could not be checked` : ''}`);
     body = `<p class="tbnote" id="tbProg">${status}</p>
       <div class="tbbar"><i id="tbBar" style="width:${pct}%"></i></div>
       <div class="tbacts">
         ${TBQ.running ? `<button class="btn" data-act="tb-cancel">${ar ? 'إلغاء الفحص' : 'Cancel'}</button>` : ''}
         ${TBQ.rate || (TBQ.cancel && TBQ.checked < TBQ.scenes.length) ? `<button class="btn tbgo" data-act="tb-resume">${ar ? 'استئناف الفحص' : 'Resume'}</button>` : ''}
+        ${!TBQ.running && TBQ.failed.length ? `<button class="btn tbgo" data-act="tb-retry">${ar ? 'إعادة فحص المتعذّر' : 'Retry failed checks'}</button>` : ''}
       </div>
       ${TBQ.found.length ? `<div class="tbchips">${[['new', ar ? 'الأحدث' : 'Newest'], ['src', ar ? 'الأكثر مصادر' : 'Most sources'], ['q', ar ? 'أفضل جودة' : 'Best quality']].map(([v, l]) => `<button class="chip ${TBQ.sort === v ? 'on' : ''}" data-act="tb-sort" data-k="${v}">${l}</button>`).join('')}</div>
       <div class="grid" id="tbGrid">${tbGridHTML()}</div>`
@@ -1166,36 +1178,61 @@ function tbProgress(added) {
   if (g && added) g.innerHTML = tbGridHTML();
 }
 async function tbFetchScenes(perf) {
+  /* ThePornDB caps per_page at 25 (50 returns 422). Search the chosen
+     studio directly by performer name (q matches cast, verified live),
+     then keep only scenes whose cast really contains this performer.
+     Far fewer requests than paging the performer's whole filmography. */
   const seen = new Set(), out = [];
-  let page = 1, more = true;
-  while (more && page <= 20) {
-    let d;
-    try { d = await api('/performers/' + encodeURIComponent(perf.id) + '/scenes', {page, per_page:50}); }
-    catch (e) {
-      if (e.code === 'http' && e.extra === 404) d = await api('/scenes', {performer_id:perf.id, page, per_page:50});
-      else throw e;
-    }
-    more = hasMore(d); page++;
-    (d.data || []).map(normScene).forEach(s => {
-      if (!seen.has(s.id) && studioOK(s, TBQ.keys)) { seen.add(s.id); out.push(s); }
-    });
+  const names = new Set([perf.name, ...(perf.aliases || [])].map(norm));
+  const keep = sc => {
+    if (seen.has(sc.id) || !studioOK(sc, TBQ.keys)) return;
+    if (!(sc.perfs || []).some(p => p.id === String(perf.id) || names.has(norm(p.name)))) return;
+    seen.add(sc.id); out.push(sc);
+  };
+  const prog = () => {
     TBQ.msg = S.lang === 'ar' ? `جارٍ جلب أفلام ${perf.name} في ${tbStudioNames()}… وُجد ${out.length} حتى الآن` : `Loading films… ${out.length}`;
     const p = $('#tbProg'); if (p) p.textContent = TBQ.msg;
+  };
+  let ids = idsFor(TBQ.keys);
+  if (!ids.length) ids = TBQ.keys.map(k => (CATALOG.find(c => c.key === k) || {}).id).filter(Boolean);
+  for (const id of ids) {
+    let page = 1, more = true;
+    while (more && page <= 20) {
+      const d = await api('/scenes', {q:perf.name, site_id:id, page, per_page:25});
+      more = hasMore(d); page++;
+      (d.data || []).map(normScene).forEach(keep);
+      prog();
+    }
+  }
+  if (!out.length) {
+    /* Fallback: page the performer's own scenes (per_page 25) and filter
+       by studio, in case name search missed them in this studio. */
+    let page = 1, more = true;
+    while (more && page <= 20) {
+      const d = await api('/performers/' + encodeURIComponent(perf.id) + '/scenes', {page, per_page:25});
+      more = hasMore(d); page++;
+      (d.data || []).map(normScene).forEach(sc => {
+        if (!seen.has(sc.id) && studioOK(sc, TBQ.keys)) { seen.add(sc.id); out.push(sc); }
+      });
+      prog();
+    }
   }
   out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   return out;
 }
+
 async function tbScan() {
   TBQ.phase = 'scan'; TBQ.running = true; TBQ.cancel = false; TBQ.rate = false;
   tbRender();
   const worker = async () => {
     while (!TBQ.cancel && !TBQ.rate && TBQ.idx < TBQ.scenes.length) {
       const s = TBQ.scenes[TBQ.idx++];
-      let r = null;
-      try { r = await TBX.checkSceneTB(s); } catch (e) { r = null; }
+      let r = null, failed = false;
+      try { r = await TBX.checkSceneTB(s); } catch (e) { failed = true; }
       if (TBQ.cancel) { TBQ.idx--; return; }
       TBQ.checked++;
       if (r && r.rateLimited) { TBQ.rate = true; TBQ.idx--; TBQ.checked--; break; }
+      if (failed && !TBQ.failed.some(x => x.id === s.id)) TBQ.failed.push(s);
       let added = false;
       if (r && r.tb > 0 && !TBQ.found.some(x => x.s.id === s.id)) {
         TBQ.found.push({s, tb:r.tb, total:r.total, best:r.best}); added = true;
@@ -1218,9 +1255,9 @@ async function tbPickPerf(perf) {
     if (!TBQ.active) return;
     TBQ.total = scenes.length;
     TBQ.scenes = scenes.slice(0, TB_MAX);
-    TBQ.idx = 0; TBQ.checked = 0; TBQ.found = []; TBQ.cancel = false; TBQ.rate = false;
+    TBQ.idx = 0; TBQ.checked = 0; TBQ.found = []; TBQ.failed = []; TBQ.cancel = false; TBQ.rate = false; TBQ.retry = ''; TBQ.errCode = '';
     if (!scenes.length) {
-      TBQ.phase = 'msg'; TBQ.logged = true;
+      TBQ.phase = 'msg'; TBQ.logged = true; TBQ.retry = ''; TBQ.errCode = '';
       TBQ.msg = S.lang === 'ar' ? `ما لقيت أفلامًا لـ${perf.name} في ${tbStudioNames()}.` : 'No films in the selected studio.';
       tbRender(); return;
     }
@@ -1228,7 +1265,7 @@ async function tbPickPerf(perf) {
     tbScan();
   } catch (e) {
     if (!TBQ.active) return;
-    TBQ.phase = 'msg'; TBQ.logged = true; TBQ.msg = errMsg(e); tbRender();
+    tbErr('films', e); tbRender();
   }
 }
 async function tbSearchStart() {
@@ -1238,7 +1275,7 @@ async function tbSearchStart() {
   if (!q) { showToast(ar ? 'اكتب اسم الممثل أو الممثلة في خانة البحث أولًا' : 'Type a performer name in search first'); return; }
   if (!window.TBX) { showToast(ar ? 'محرك TorBox ما تحمّل بعد، حاول بعد ثوانٍ' : 'TorBox engine not loaded yet'); return; }
   TBQ.active = true; TBQ.q = q; TBQ.keys = effSel().slice(); TBQ.perf = null; TBQ.cands = [];
-  TBQ.found = []; TBQ.scenes = []; TBQ.checked = 0; TBQ.idx = 0; TBQ.cancel = false; TBQ.rate = false;
+  TBQ.found = []; TBQ.failed = []; TBQ.scenes = []; TBQ.checked = 0; TBQ.idx = 0; TBQ.cancel = false; TBQ.rate = false; TBQ.retry = ''; TBQ.errCode = '';
   TBQ.phase = 'loading'; TBQ.msg = ar ? 'جارٍ تجهيز إضافاتك…' : 'Preparing your addons…';
   tbRender();
   const box = $('#tbRes'); if (box) box.scrollIntoView({behavior:'smooth', block:'start'});
@@ -1259,7 +1296,7 @@ async function tbSearchStart() {
     const d = await api('/performers', {q, page:1, per_page:24});
     perfs = (d.data || []).map(normPerf);
   } catch (e) {
-    TBQ.phase = 'msg'; TBQ.logged = true; TBQ.msg = errMsg(e); tbRender(); return;
+    tbErr('name', e); tbRender(); return;
   }
   if (!TBQ.active) return;
   const nq = norm(q);
@@ -1273,7 +1310,7 @@ async function tbSearchStart() {
     return {p, sc};
   }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
   if (!scored.length) {
-    TBQ.phase = 'msg'; TBQ.logged = true;
+    TBQ.phase = 'msg'; TBQ.logged = true; TBQ.retry = ''; TBQ.errCode = '';
     TBQ.msg = ar ? `ما لقيت مؤدّيًا باسم «${q}». تأكد من الاسم بالإنجليزية مثل ما يظهر في الأفلام.` : `No performer named “${q}”.`;
     tbRender(); return;
   }
@@ -1561,6 +1598,16 @@ document.addEventListener('click', e => {
     case 'tb-start': tbScan(); break;
     case 'tb-cancel': TBQ.cancel = true; break;
     case 'tb-resume': tbScan(); break;
+    case 'tb-retry': {
+      if (TBQ.retry === 'search') tbSearchStart();
+      else if (TBQ.retry === 'films' && TBQ.perf) tbPickPerf(TBQ.perf);
+      else if (TBQ.failed.length) {
+        TBQ.scenes = TBQ.failed.slice(); TBQ.failed = [];
+        TBQ.idx = 0; TBQ.checked = 0; TBQ.retry = ''; TBQ.errCode = '';
+        tbScan();
+      }
+      break;
+    }
     case 'tb-sort': TBQ.sort = k; tbRender(); break;
     case 'tbsrc': { const box = $('#tbSrcBox'); if (box) { box.hidden = !box.hidden; box.closest('.tbpanel')?.classList.toggle('open', !box.hidden); if (!box.hidden && window.TBX) TBX.loadSceneSources(SC.get(id), box); } break; }
     case 'playhere': openPlayer(id); break;
