@@ -418,11 +418,31 @@ body .tbx-chips button[aria-pressed="true"]{background:#32d583;border-color:#32d
 body .tbx-stream{border:1px solid rgba(255,255,255,.05)}
 body .tbx-stream.on{border-color:rgba(50,213,131,.8);background:rgba(50,213,131,.09)}
 body .tbx-stream.on .tbx-play{background:#32d583;color:#04150c}
+
+/* TorBox +TB performer scan (Ooi 2026-12-31) */
+.tbrow{grid-template-columns:1fr 1fr}
+.tbsearch{grid-column:1/-1;border:1.5px dashed rgba(50,213,131,.55)!important;background:rgba(50,213,131,.06)!important;color:#d9ffe9!important;font-weight:900}
+.tbsearch.ready{background:rgba(50,213,131,.18)!important;border-color:#32d583!important;color:#eafff3!important}
+.tbscan{margin-top:14px;border:1.5px dashed rgba(50,213,131,.65);border-radius:20px;padding:14px;background:linear-gradient(180deg,rgba(50,213,131,.05),rgba(50,213,131,.015) 55%,transparent),#09090b;box-shadow:0 0 0 1px rgba(50,213,131,.06),0 10px 34px -18px rgba(50,213,131,.45)}
+.tbhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tbhead h2{margin:0;font-size:17px}
+.tbclose{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;flex:none}
+.tbnote{color:#c9c2b4;font-size:14px;line-height:1.7;margin:10px 0}
+.tbacts{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.tbacts .btn{flex:1;min-height:50px}
+.tbgo{background:#32d583!important;color:#04150c!important;font-weight:900}
+.tbbar{height:10px;border-radius:999px;background:var(--s2);overflow:hidden;margin:8px 0 12px}
+.tbbar i{display:block;height:100%;background:#32d583;border-radius:999px;transition:width .3s ease}
+.tbchips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.tbpick{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.tbpick .chip{min-height:50px;font-size:15px}
+.obadge.tbb{background:#32d583;color:#04150c;font-weight:900}
+.tbmeta{color:#9fe8c3;font-size:12px;font-weight:700;margin-top:2px}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<script src="torbox-addons.js?v=20261228-5"></script>
+<script src="torbox-addons.js?v=20261231-1"></script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -986,6 +1006,7 @@ function refreshStudioUI() {
 function syncSearchUI() {
   document.querySelectorAll('.quickrow .chip').forEach(x => { const isAll = x.dataset.k === '__all'; const on = isAll ? !!S.allMode : S.sel.includes(x.dataset.k); x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); const nm = isAll ? t('all') : ((CATALOG.find(c => c.key === x.dataset.k) || {}).name || ''); x.textContent = (on ? '✓ ' : '') + nm; });
   document.querySelectorAll('.typeseg button').forEach(x => x.classList.toggle('on', S.type === x.dataset.k));
+  if (typeof syncTBBtn === 'function') syncTBBtn();
 }
 function onFilter() {
   const v = cur().v;
@@ -1068,6 +1089,203 @@ const filterCount = () => (S.type !== 'all') + (R.sort !== 'rel') + S.sel.length
 const filtersActive = () => filterCount() > 0;
 const ddItem = (g, k, l, on) => `<button class="${on ? 'on' : ''}" data-act="ddopt" data-g="${g}" data-k="${k}"><span>${l}</span><span class="ck">✓</span></button>`;
 const ddHTML = () => ['all', 'scenes', 'performers'].map(k => ddItem('type', k, t(k), S.type === k)).join('') + '<hr>' + [['rel', 'rel'], ['added', 'added'], ['new', 'newest']].map(([v, l]) => ddItem('sort', v, t(l), R.sort === v)).join('') + `<hr><button data-act="filters"><span>${t('studios')}</span><span class="ck" style="opacity:1">›</span></button>`;
+/* ===== بحث في TorBox: أفلام مؤدٍّ/ة في استوديو مختار فيها مصدر +TB شغال =====
+   الفحص فقط عند ضغط الزر، لا فحص مسبق على البطاقات. */
+const TBQ = {active:false, phase:'', q:'', keys:[], perf:null, cands:[], scenes:[], total:0,
+  idx:0, checked:0, found:[], running:false, cancel:false, rate:false, sort:'new', msg:'', logged:false};
+const TB_MAX = 200, TB_ASK = 60;
+function tbStudioNames() { return TBQ.keys.map(k => (CATALOG.find(c => c.key === k) || {}).name || k).join(' + '); }
+function syncTBBtn() {
+  const b = document.querySelector('.tbsearch'); if (!b) return;
+  const q = ($('#q') || {value:R.q}).value.trim();
+  b.classList.toggle('ready', !S.allMode && effSel().length > 0 && !!q);
+}
+function tbCard(x) {
+  const s = x.s, ar = S.lang === 'ar';
+  const meta = [s.date || s.year, x.tb + ' ' + (ar ? 'مصدر +TB' : '+TB sources'), x.best].filter(Boolean).join(' · ');
+  return `<article class="card" data-act="scene" data-id="${esc(s.id)}"><div class="iw">${im(s.imgs && s.imgs.length ? s.imgs : s.img)}<span class="obadge tbb">+TB</span><div class="cardfoot"><h3 dir="auto">${esc(s.title)}</h3><div class="tbmeta">${esc(meta)}</div><div class="cardrow"><button class="cardfav ${S.favS[s.id] ? 'on' : ''}" data-act="favcard" data-id="${esc(s.id)}" aria-label="fav">${HEART}</button>${cardPill(s)}</div></div></div></article>`;
+}
+function tbSorted() {
+  const a = TBQ.found.slice();
+  if (TBQ.sort === 'src') a.sort((x, z) => z.tb - x.tb || (z.s.date || '').localeCompare(x.s.date || ''));
+  else if (TBQ.sort === 'q') { const r = {'4K':6,'1440p':5,'1080p':4,'720p':3,'480p':2,'360p':1}; a.sort((x, z) => (r[z.best] || 0) - (r[x.best] || 0) || (z.s.date || '').localeCompare(x.s.date || '')); }
+  else a.sort((x, z) => (z.s.date || '').localeCompare(x.s.date || ''));
+  return a;
+}
+function tbGridHTML() { return tbSorted().map(tbCard).join(''); }
+function tbPanelHTML() {
+  const ar = S.lang === 'ar';
+  const title = TBQ.perf ? `${esc(TBQ.perf.name)} · ${esc(tbStudioNames())}` : esc(tbStudioNames());
+  let body = '';
+  if (TBQ.phase === 'msg') {
+    body = `<p class="tbnote">${esc(TBQ.msg)}</p><div class="tbacts">
+      ${TBQ.logged ? '' : `<button class="btn tbgo" data-act="tb-login">${ar ? 'تسجيل دخول حساب TorBox الخادمي' : 'Sign in to TorBox server account'}</button>`}
+      <button class="btn" data-act="addons">${ar ? 'الإضافات' : 'Addons'}</button></div>`;
+  } else if (TBQ.phase === 'pick') {
+    body = `<p class="tbnote">${ar ? 'لقيت أكثر من اسم قريب، اختر الصح:' : 'More than one close name, pick the right one:'}</p>
+      <div class="tbpick">${TBQ.cands.map(p => `<button class="chip" data-act="tb-perf" data-id="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>`;
+  } else if (TBQ.phase === 'loading') {
+    body = `<p class="tbnote" id="tbProg">${esc(TBQ.msg)}</p>`;
+  } else if (TBQ.phase === 'ask') {
+    body = `<p class="tbnote">${ar ? `لقيت ${TBQ.total} فيلمًا لـ${esc(TBQ.perf.name)} في ${esc(tbStudioNames())}. الفحص يمر عليها واحدًا واحدًا وقد يأخذ وقتًا${TBQ.total > TB_MAX ? `، وسأفحص أحدث ${TB_MAX} منها` : ''}.` : `${TBQ.total} films found. Scanning takes a while.`}</p>
+      <div class="tbacts"><button class="btn tbgo" data-act="tb-start">${ar ? 'ابدأ الفحص' : 'Start scan'}</button></div>`;
+  } else if (TBQ.phase === 'scan' || TBQ.phase === 'done') {
+    const pct = TBQ.scenes.length ? Math.round(TBQ.checked / TBQ.scenes.length * 100) : 0;
+    const status = TBQ.rate
+      ? (ar ? 'وقف الفحص: الإضافات طلبت التهدئة (429). انتظر شوي ثم استأنف، واللي انفحص محفوظ.' : 'Paused: rate limited (429). Resume in a bit.')
+      : TBQ.running ? (ar ? `فحص ${TBQ.checked} من ${TBQ.scenes.length} · وُجد ${TBQ.found.length} فيه +TB` : `Checked ${TBQ.checked}/${TBQ.scenes.length} · found ${TBQ.found.length}`)
+      : TBQ.cancel ? (ar ? `أُلغي عند ${TBQ.checked} من ${TBQ.scenes.length} · وُجد ${TBQ.found.length} فيه +TB` : `Cancelled at ${TBQ.checked}/${TBQ.scenes.length}`)
+      : (ar ? `انتهى: فُحص ${TBQ.checked} فيلمًا، ${TBQ.found.length} منها فيه مصدر +TB شغال` : `Done: ${TBQ.found.length} with +TB`);
+    body = `<p class="tbnote" id="tbProg">${status}</p>
+      <div class="tbbar"><i id="tbBar" style="width:${pct}%"></i></div>
+      <div class="tbacts">
+        ${TBQ.running ? `<button class="btn" data-act="tb-cancel">${ar ? 'إلغاء الفحص' : 'Cancel'}</button>` : ''}
+        ${TBQ.rate || (TBQ.cancel && TBQ.checked < TBQ.scenes.length) ? `<button class="btn tbgo" data-act="tb-resume">${ar ? 'استئناف الفحص' : 'Resume'}</button>` : ''}
+      </div>
+      ${TBQ.found.length ? `<div class="tbchips">${[['new', ar ? 'الأحدث' : 'Newest'], ['src', ar ? 'الأكثر مصادر' : 'Most sources'], ['q', ar ? 'أفضل جودة' : 'Best quality']].map(([v, l]) => `<button class="chip ${TBQ.sort === v ? 'on' : ''}" data-act="tb-sort" data-k="${v}">${l}</button>`).join('')}</div>
+      <div class="grid" id="tbGrid">${tbGridHTML()}</div>`
+      : (!TBQ.running && !TBQ.rate ? `<p class="tbnote">${ar ? 'ما لقيت فيلمًا فيه مصدر +TB شغال من اللي انفحص.' : 'No +TB source found in the checked films.'}</p>` : `<div class="grid" id="tbGrid"></div>`)}`;
+  }
+  return `<section class="tbscan" aria-label="TorBox">
+    <div class="tbhead"><h2>${ar ? 'بحث في TorBox ‏+TB' : 'TorBox +TB search'}${title ? ` — ${title}` : ''}</h2>
+    <button class="btn tbclose" data-act="tb-close" aria-label="${t('close')}">✕</button></div>${body}</section>`;
+}
+function tbRender() {
+  const box = $('#tbRes'); if (box) box.innerHTML = TBQ.active ? tbPanelHTML() : '';
+  const res = $('#res'), ar = $('#addonRes');
+  if (res) res.style.display = TBQ.active ? 'none' : '';
+  if (ar) ar.style.display = TBQ.active ? 'none' : '';
+}
+function tbClose() { TBQ.cancel = true; TBQ.running = false; TBQ.active = false; TBQ.phase = ''; tbRender(); }
+function tbProgress(added) {
+  const p = $('#tbProg'), bar = $('#tbBar'), g = $('#tbGrid');
+  if (p && TBQ.phase === 'scan') p.textContent = S.lang === 'ar'
+    ? `فحص ${TBQ.checked} من ${TBQ.scenes.length} · وُجد ${TBQ.found.length} فيه +TB`
+    : `Checked ${TBQ.checked}/${TBQ.scenes.length} · found ${TBQ.found.length}`;
+  if (bar && TBQ.scenes.length) bar.style.width = Math.round(TBQ.checked / TBQ.scenes.length * 100) + '%';
+  if (g && added) g.innerHTML = tbGridHTML();
+}
+async function tbFetchScenes(perf) {
+  const seen = new Set(), out = [];
+  let page = 1, more = true;
+  while (more && page <= 20) {
+    let d;
+    try { d = await api('/performers/' + encodeURIComponent(perf.id) + '/scenes', {page, per_page:50}); }
+    catch (e) {
+      if (e.code === 'http' && e.extra === 404) d = await api('/scenes', {performer_id:perf.id, page, per_page:50});
+      else throw e;
+    }
+    more = hasMore(d); page++;
+    (d.data || []).map(normScene).forEach(s => {
+      if (!seen.has(s.id) && studioOK(s, TBQ.keys)) { seen.add(s.id); out.push(s); }
+    });
+    TBQ.msg = S.lang === 'ar' ? `جارٍ جلب أفلام ${perf.name} في ${tbStudioNames()}… وُجد ${out.length} حتى الآن` : `Loading films… ${out.length}`;
+    const p = $('#tbProg'); if (p) p.textContent = TBQ.msg;
+  }
+  out.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return out;
+}
+async function tbScan() {
+  TBQ.phase = 'scan'; TBQ.running = true; TBQ.cancel = false; TBQ.rate = false;
+  tbRender();
+  const worker = async () => {
+    while (!TBQ.cancel && !TBQ.rate && TBQ.idx < TBQ.scenes.length) {
+      const s = TBQ.scenes[TBQ.idx++];
+      let r = null;
+      try { r = await TBX.checkSceneTB(s); } catch (e) { r = null; }
+      if (TBQ.cancel) { TBQ.idx--; return; }
+      TBQ.checked++;
+      if (r && r.rateLimited) { TBQ.rate = true; TBQ.idx--; TBQ.checked--; break; }
+      let added = false;
+      if (r && r.tb > 0 && !TBQ.found.some(x => x.s.id === s.id)) {
+        TBQ.found.push({s, tb:r.tb, total:r.total, best:r.best}); added = true;
+      }
+      tbProgress(added);
+      if (!r || !r.fromCache) await new Promise(res => setTimeout(res, 250));
+    }
+  };
+  await Promise.all([worker(), worker()]);
+  TBQ.running = false;
+  if (!TBQ.rate && !TBQ.cancel) TBQ.phase = 'done';
+  if (TBQ.active) tbRender();
+}
+async function tbPickPerf(perf) {
+  TBQ.perf = perf; TBQ.phase = 'loading';
+  TBQ.msg = S.lang === 'ar' ? `جارٍ جلب أفلام ${perf.name} في ${tbStudioNames()}…` : 'Loading films…';
+  tbRender();
+  try {
+    const scenes = await tbFetchScenes(perf);
+    if (!TBQ.active) return;
+    TBQ.total = scenes.length;
+    TBQ.scenes = scenes.slice(0, TB_MAX);
+    TBQ.idx = 0; TBQ.checked = 0; TBQ.found = []; TBQ.cancel = false; TBQ.rate = false;
+    if (!scenes.length) {
+      TBQ.phase = 'msg'; TBQ.logged = true;
+      TBQ.msg = S.lang === 'ar' ? `ما لقيت أفلامًا لـ${perf.name} في ${tbStudioNames()}.` : 'No films in the selected studio.';
+      tbRender(); return;
+    }
+    if (scenes.length > TB_ASK) { TBQ.phase = 'ask'; tbRender(); return; }
+    tbScan();
+  } catch (e) {
+    if (!TBQ.active) return;
+    TBQ.phase = 'msg'; TBQ.logged = true; TBQ.msg = errMsg(e); tbRender();
+  }
+}
+async function tbSearchStart() {
+  const ar = S.lang === 'ar';
+  const q = ($('#q') || {value:R.q}).value.trim();
+  if (S.allMode || !effSel().length) { showToast(ar ? 'اختر استوديو أولًا (غير «الكل»)، ثم اكتب اسم الممثل أو الممثلة' : 'Pick a studio first (not All), then type a performer name'); return; }
+  if (!q) { showToast(ar ? 'اكتب اسم الممثل أو الممثلة في خانة البحث أولًا' : 'Type a performer name in search first'); return; }
+  if (!window.TBX) { showToast(ar ? 'محرك TorBox ما تحمّل بعد، حاول بعد ثوانٍ' : 'TorBox engine not loaded yet'); return; }
+  TBQ.active = true; TBQ.q = q; TBQ.keys = effSel().slice(); TBQ.perf = null; TBQ.cands = [];
+  TBQ.found = []; TBQ.scenes = []; TBQ.checked = 0; TBQ.idx = 0; TBQ.cancel = false; TBQ.rate = false;
+  TBQ.phase = 'loading'; TBQ.msg = ar ? 'جارٍ تجهيز إضافاتك…' : 'Preparing your addons…';
+  tbRender();
+  const box = $('#tbRes'); if (box) box.scrollIntoView({behavior:'smooth', block:'start'});
+  try { await TBX.init(); } catch (e) {}
+  if (!TBQ.active) return;
+  const st = TBX.tbState();
+  TBQ.logged = st.logged;
+  if (!st.streamAddons) {
+    TBQ.phase = 'msg';
+    TBQ.msg = st.logged
+      ? (ar ? 'أنت مسجل في حساب TorBox الخادمي، لكن ما عندك إضافة مصادر (stream) مثبتة. ثبّت إضافة مصادر برابط manifest.json من قسم «الإضافات» ثم ارجع واضغط الزر.' : 'No stream addon installed yet.')
+      : (ar ? 'هذا البحث يحتاج تسجيل دخول حساب TorBox الخادمي وإضافة مصادر مثبتة، عشان أفحص مصادرك أنت. سجّل دخولك ثم ارجع واضغط الزر.' : 'Sign in to your TorBox server account and install a stream addon first.');
+    tbRender(); return;
+  }
+  TBQ.msg = ar ? `جارٍ البحث عن «${q}»…` : `Searching “${q}”…`; tbRender();
+  let perfs = [];
+  try {
+    const d = await api('/performers', {q, page:1, per_page:24});
+    perfs = (d.data || []).map(normPerf);
+  } catch (e) {
+    TBQ.phase = 'msg'; TBQ.logged = true; TBQ.msg = errMsg(e); tbRender(); return;
+  }
+  if (!TBQ.active) return;
+  const nq = norm(q);
+  const scored = perfs.map(p => {
+    const names = [p.name, ...(p.aliases || [])].map(norm);
+    let sc = 0;
+    if (names.includes(nq)) sc = 100;
+    else if (names.some(n => n.startsWith(nq))) sc = 80;
+    else if (names.some(n => n.includes(nq))) sc = 60;
+    else if (nq && names.some(n => n && nq.includes(n))) sc = 40;
+    return {p, sc};
+  }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc);
+  if (!scored.length) {
+    TBQ.phase = 'msg'; TBQ.logged = true;
+    TBQ.msg = ar ? `ما لقيت مؤدّيًا باسم «${q}». تأكد من الاسم بالإنجليزية مثل ما يظهر في الأفلام.` : `No performer named “${q}”.`;
+    tbRender(); return;
+  }
+  const top = scored[0].sc;
+  const close = scored.filter(x => x.sc >= top - 10);
+  if (close.length > 1 && (top < 100 || close.filter(x => x.sc === 100).length > 1)) {
+    TBQ.cands = close.slice(0, 6).map(x => x.p);
+    TBQ.phase = 'pick'; tbRender(); return;
+  }
+  tbPickPerf(scored[0].p);
+}
+
 function searchV() {
   const act = R.q || effSel().length;
   return `<section id="hero" aria-hidden="true"><div class="hshade"></div></section><div id="top" class="top ${act ? 'act' : ''}${R.q ? ' has' : ''}">
@@ -1079,8 +1297,8 @@ function searchV() {
 <div class="quickrow" role="group" aria-label="${t('studios')}">${CATALOG.map(c => `<button class="chip ${S.sel.includes(c.key) ? 'on' : ''}" data-act="quick" data-k="${c.key}" aria-pressed="${S.sel.includes(c.key)}">${S.sel.includes(c.key) ? '✓ ' : ''}${esc(c.name)}</button>`).join('')}<button class="chip ${S.allMode ? 'on' : ''}" data-act="allmode" data-k="__all" aria-pressed="${!!S.allMode}">${S.allMode ? '✓ ' : ''}${t('all')}</button></div>
 <div class="seg typeseg">${['all','scenes','performers'].map(k => `<button data-act="type" data-k="${k}" class="${S.type === k ? 'on' : ''}">${t(k)}</button>`).join('')}</div>
 <div class="librow">${authChipHTML()}<button class="chip libchip ${S.libOnly ? 'on' : ''}" data-act="libonly" aria-pressed="${!!S.libOnly}">${S.libOnly ? '✓ ' : ''}${t('libOnly')}</button><button class="chip randchip randbtn" data-act="random">${t('random')}</button></div>
-<div class="tbrow"><button class="chip" data-act="addons"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-4px;margin-inline-end:8px"><path d="M9 3.5h6v3.2a2.3 2.3 0 1 0 3.2 2.3H21v6h-3.2a2.3 2.3 0 1 0-2.3 3.2V21h-6v-2.8a2.3 2.3 0 1 0-3.2-2.3H3v-6h3.2A2.3 2.3 0 1 0 9 6.7V3.5Z" stroke="#32d583" stroke-width="1.7" stroke-linejoin="round"/></svg>الإضافات</button><a class="chip acctchip" href="my-torbox/" title="حسابي ومكتبة TorBox" aria-label="حسابي TorBox"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#f4efe6" stroke-width="1.6"/><circle cx="12" cy="9.2" r="3.1" fill="#f4efe6"/><path d="M5.6 19.2c1.5-3 3.8-4.4 6.4-4.4s4.9 1.4 6.4 4.4" stroke="#f4efe6" stroke-width="1.8" stroke-linecap="round"/></svg>حسابي TorBox</a></div>
-<div id="st" class="stl"></div><div id="fpan">${R.fo ? filtHTML() : ''}</div><div id="res"></div><div id="addonRes"></div>`;
+<div class="tbrow"><button class="chip tbsearch" data-act="tbsearch">بحث في TorBox ‏+TB</button><button class="chip" data-act="addons"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="vertical-align:-4px;margin-inline-end:8px"><path d="M9 3.5h6v3.2a2.3 2.3 0 1 0 3.2 2.3H21v6h-3.2a2.3 2.3 0 1 0-2.3 3.2V21h-6v-2.8a2.3 2.3 0 1 0-3.2-2.3H3v-6h3.2A2.3 2.3 0 1 0 9 6.7V3.5Z" stroke="#32d583" stroke-width="1.7" stroke-linejoin="round"/></svg>الإضافات</button><a class="chip acctchip" href="my-torbox/" title="حسابي ومكتبة TorBox" aria-label="حسابي TorBox"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="#f4efe6" stroke-width="1.6"/><circle cx="12" cy="9.2" r="3.1" fill="#f4efe6"/><path d="M5.6 19.2c1.5-3 3.8-4.4 6.4-4.4s4.9 1.4 6.4 4.4" stroke="#f4efe6" stroke-width="1.8" stroke-linecap="round"/></svg>حسابي TorBox</a></div>
+<div id="st" class="stl"></div><div id="fpan">${R.fo ? filtHTML() : ''}</div><div id="tbRes">${TBQ.active ? tbPanelHTML() : ''}</div><div id="res"></div><div id="addonRes"></div>`;
 }
 function stLine(act) {
   const el = $('#st'); if (!el) return;
@@ -1125,6 +1343,7 @@ function runSearch(fromState) {
 function updateRes() {
   const dd = $('#dd'); const ddsig = S.type + '|' + R.sort; if (dd && dd.dataset.sig !== ddsig) { dd.dataset.sig = ddsig; dd.innerHTML = ddHTML(); } const fb = $('.fbtn'); if (fb) { fb.classList.toggle('f-on', filtersActive()); const fc = fb.querySelector('.fcount'); if (fc) fc.textContent = filterCount() || ''; } syncSearchUI();
   const el = $('#res'); if (!el) return;
+  if (typeof TBQ !== 'undefined' && TBQ.active) { el.style.display = 'none'; const ar0 = $('#addonRes'); if (ar0) ar0.style.display = 'none'; }
   const act = !!(R.q || effSel().length); const tp = $('#top'); if (tp) { tp.classList.toggle('act', act); tp.classList.toggle('has', !!R.q); } const mn = $('#main'); if (mn) { const nh = !heroOn(), was = mn.classList.contains('nohero'); mn.classList.toggle('nohero', nh); if (nh !== was) scrollTo(0, 0); } heroSync();
   stLine(true);
   if (!act) { const libN = new Set([...Object.keys(FILESTER), ...Object.keys(FILEDITCH), ...Object.keys(GOFILE)]).size; el.innerHTML = histHTML() + `<h2>${S.allMode ? (S.lang === 'ar' ? 'مكتبتي (' + libN.toLocaleString('en') + ')' : 'My library (' + libN.toLocaleString('en') + ')') : t('scenes')}</h2>` + feedHTML(R.sf, 'sf', visible(R.sf.items), sceneCard); watch(); return; }
@@ -1335,6 +1554,14 @@ document.addEventListener('click', e => {
     case 'gofile': break; /* plain anchor: opens Gofile in a new tab */
     case 'gofile4k': break; /* plain anchor: opens Gofile 4K in a new tab */
     case 'addons': go('addons'); break;
+    case 'tbsearch': tbSearchStart(); break;
+    case 'tb-close': tbClose(); break;
+    case 'tb-login': if (window.TBX) TBX.openTorboxLogin(); break;
+    case 'tb-perf': { const p = TBQ.cands.find(x => x.id === id) || PF.get(id); if (p) tbPickPerf(p); break; }
+    case 'tb-start': tbScan(); break;
+    case 'tb-cancel': TBQ.cancel = true; break;
+    case 'tb-resume': tbScan(); break;
+    case 'tb-sort': TBQ.sort = k; tbRender(); break;
     case 'tbsrc': { const box = $('#tbSrcBox'); if (box) { box.hidden = !box.hidden; box.closest('.tbpanel')?.classList.toggle('open', !box.hidden); if (!box.hidden && window.TBX) TBX.loadSceneSources(SC.get(id), box); } break; }
     case 'playhere': openPlayer(id); break;
     case 'closeplayer': closePlayer(); break;
@@ -1365,7 +1592,7 @@ document.addEventListener('click', e => {
 let deb;
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'q') { const v = e.target.value.trim(); const mn = $('#main'); const was = mn.classList.contains('nohero'); $('#top').classList.toggle('act', !!(v || effSel().length)); const nh = !!v || effSel().length > 0; mn.classList.toggle('nohero', nh); $('#top').classList.toggle('has', !!e.target.value); if (nh !== was) scrollTo(0, 0); heroSync(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 350); }
+  if (id === 'q') { const v = e.target.value.trim(); const mn = $('#main'); const was = mn.classList.contains('nohero'); $('#top').classList.toggle('act', !!(v || effSel().length)); const nh = !!v || effSel().length > 0; mn.classList.toggle('nohero', nh); $('#top').classList.toggle('has', !!e.target.value); if (nh !== was) scrollTo(0, 0); heroSync(); if (typeof TBQ !== 'undefined' && TBQ.active && v !== TBQ.q) tbClose(); syncTBBtn(); clearTimeout(deb); deb = setTimeout(() => runSearch(), 350); }
   if (id === 'ss') { const l = $('#sl'); if (l) l.innerHTML = listHTML(e.target.value); }
 });
 document.addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { clearTimeout(deb); addHist(e.target.value.trim()); runSearch(); e.target.blur(); } });
