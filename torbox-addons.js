@@ -515,6 +515,16 @@ function streamQuality(st) {
   if (/360|240/.test(t)) return "360p";
   return "أخرى";
 }
+/* A "working" TorBox source is one the addon itself marks cached on
+   TorBox: [TB+], +TB or TB+ in the stream name/title. A plain "TB" or a
+   TorBox mention without the + is not proof it plays at once. */
+const TB_MARK = /\[\s*TB\s*\+\s*\]|\+TB\b|\bTB\+|\[\s*TB\s*\u26a1|\bTB\u26a1/i;
+function isTBStream(st) {
+  const t = [st.name, st.title, st.description,
+    st.behaviorHints && st.behaviorHints.filename].filter(Boolean).join(" ");
+  return TB_MARK.test(t);
+}
+const Q_RANK = {"4K":6, "1440p":5, "1080p":4, "720p":3, "480p":2, "360p":1, "\u0623\u062e\u0631\u0649":0};
 function openExternal(url, title, pkg) {
   if (/Android/i.test(navigator.userAgent)) {
     const scheme = /^http:/i.test(url) ? "http" : "https";
@@ -762,30 +772,19 @@ function sceneScore(scene, m) {
   }
   return score;
 }
-async function loadSceneSources(scene, box) {
-  if (!scene || !box) return;
-  box.replaceChildren(el("p", {className: "tbx-note", textContent: "جارٍ البحث عن هذا الفيلم في إضافاتك…"}));
-  try { if (readyP) await readyP; } catch (e) {}
-  if (!(addons || []).length) {
-    const logged = !!store.get("tbx.sbSession");
-    box.replaceChildren(
-      el("p", {className: "tbx-note", textContent: logged
-        ? "ما عندك إضافات مثبتة بعد. ثبّت إضافة مصادر من قسم «الإضافات» عشان تظهر مصادر TorBox هنا."
-        : "مصادر TorBox تحتاج تسجيل دخول حساب TorBox الخادمي وإضافة مصادر مثبتة. سجّل دخولك عشان ترتبط إضافاتك بحسابك وتظهر مصادرها هنا."}),
-      logged ? null : el("div", {className: "tbx-actions"},
-        el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "تسجيل دخول حساب TorBox",
-          onclick: () => openTorboxLogin()})));
-    return;
-  }
-  try {
-    const queries = [scene.title];
-    if (scene.studio && scene.studio.name) queries.push(scene.studio.name + " " + scene.title);
-    const perf = (scene.perfs || [])[0];
-    if (perf && perf.name) queries.push(perf.name + " " + scene.title);
-    if (scene.year) queries.push(scene.title + " " + scene.year);
-    const batches = await Promise.all([...new Set(queries)].map(q => searchAddons(q).catch(() => [])));
-    const byKey = new Map();
-    for (const it of batches.flat()) {
+/* Progressive matching: title alone first (one search per addon catalog),
+   wider queries only when that finds nothing, so a performer scan does not
+   multiply requests per film. Returns scored picks or []. */
+async function findScenePicks(scene) {
+  const queries = [scene.title];
+  if (scene.studio && scene.studio.name) queries.push(scene.studio.name + " " + scene.title);
+  const perf = (scene.perfs || [])[0];
+  if (perf && perf.name) queries.push(perf.name + " " + scene.title);
+  if (scene.year) queries.push(scene.title + " " + scene.year);
+  const byKey = new Map();
+  for (const q of [...new Set(queries)]) {
+    const items = await searchAddons(q).catch(() => []);
+    for (const it of items) {
       const k = it.addon.url + "|" + it.m.type + "|" + it.m.id;
       if (!byKey.has(k)) byKey.set(k, it);
     }
@@ -793,29 +792,111 @@ async function loadSceneSources(scene, box) {
       .map(it => ({...it, score: sceneScore(scene, it.m)}))
       .filter(it => it.score >= 60)
       .sort((a, b) => b.score - a.score);
-    if (!scored.length) {
+    if (scored.length) {
+      const top = scored[0].score;
+      return scored.filter(it => it.score >= top - 10).slice(0, 3);
+    }
+  }
+  return [];
+}
+
+/* ---------- on-demand +TB check for one scene (performer scan) ----------
+   Only ever runs when the user presses the scan button; there is no
+   automatic card precheck. Results cache for a day, keyed by scene and
+   the installed-addon fingerprint, so a repeat scan costs no requests.
+   A rate-limited or failed check is never cached as "no source". */
+const TB_CHECK_KEY = "tbx.tbcheck.v1";
+const TB_CHECK_TTL = 24 * 3600 * 1000;
+const addonFingerprint = () => (addons || []).map(a => a.url).sort().join(",");
+let tbCheckMem = null;
+function tbCheckCache() {
+  /* One shared in-memory copy: parallel checks must not overwrite each
+     other's entries by each writing back a stale snapshot. */
+  if (tbCheckMem && tbCheckMem.fp === addonFingerprint()) return tbCheckMem;
+  const c = store.get(TB_CHECK_KEY);
+  tbCheckMem = (!c || c.fp !== addonFingerprint() || !c.e || typeof c.e !== "object")
+    ? {fp: addonFingerprint(), e: {}} : c;
+  return tbCheckMem;
+}
+function tbState() {
+  const list = addons || [];
+  return {
+    logged: !!store.get("tbx.sbSession"),
+    addons: list.length,
+    streamAddons: list.filter(a => resNames(a.manifest).includes("stream")).length
+  };
+}
+function clearTBCheckCache() { tbCheckMem = null; store.del(TB_CHECK_KEY); }
+async function checkSceneTB(scene) {
+  try { if (readyP) await readyP; } catch (e) {}
+  const st = tbState();
+  if (!st.streamAddons) return {error: "noaddons", logged: st.logged, tb: 0, total: 0, best: "", matched: false};
+  const cache = tbCheckCache();
+  const hit = cache.e[String(scene.id)];
+  if (hit && Date.now() - hit.t < TB_CHECK_TTL)
+    return {tb: hit.tb, total: hit.total, best: hit.best, matched: !!hit.matched, fromCache: true, requests: 0};
+  const picks = await findScenePicks(scene);
+  if (!picks.length) {
+    cache.e[String(scene.id)] = {t: Date.now(), tb: 0, total: 0, best: "", matched: 0};
+    store.set(TB_CHECK_KEY, cache);
+    return {tb: 0, total: 0, best: "", matched: false, fromCache: false, requests: 0};
+  }
+  const ids = [...new Set(picks.map(it => String(it.m.id)))];
+  const res = await fetchStreams(picks[0].m.type || "movie", ids);
+  const tbStreams = res.streams.filter(isTBStream);
+  const best = tbStreams.map(x => x.q).sort((a, b) => (Q_RANK[b] || 0) - (Q_RANK[a] || 0))[0] || "";
+  const out = {tb: tbStreams.length, total: res.streams.length, best, matched: true,
+    fromCache: false, requests: res.requests, rateLimited: !!res.rateLimited,
+    failed: res.failed, providers: res.providers};
+  /* Cache a proven positive always; cache a negative only when every
+     provider answered, otherwise it may just be a transient failure. */
+  if (!res.rateLimited && (tbStreams.length || !res.failed)) {
+    cache.e[String(scene.id)] = {t: Date.now(), tb: out.tb, total: out.total, best, matched: 1};
+    const keys = Object.keys(cache.e);
+    if (keys.length > 600) keys.sort((a, b) => cache.e[a].t - cache.e[b].t)
+      .slice(0, keys.length - 600).forEach(k => delete cache.e[k]);
+    store.set(TB_CHECK_KEY, cache);
+  }
+  return out;
+}
+
+async function loadSceneSources(scene, box) {
+  if (!scene || !box) return;
+  box.replaceChildren(el("p", {className: "tbx-note", textContent: "\u062c\u0627\u0631\u064d \u0627\u0644\u0628\u062d\u062b \u0639\u0646 \u0647\u0630\u0627 \u0627\u0644\u0641\u064a\u0644\u0645 \u0641\u064a \u0625\u0636\u0627\u0641\u0627\u062a\u0643\u2026"}));
+  try { if (readyP) await readyP; } catch (e) {}
+  if (!(addons || []).length) {
+    const logged = !!store.get("tbx.sbSession");
+    box.replaceChildren(
+      el("p", {className: "tbx-note", textContent: logged
+        ? "\u0645\u0627 \u0639\u0646\u062f\u0643 \u0625\u0636\u0627\u0641\u0627\u062a \u0645\u062b\u0628\u062a\u0629 \u0628\u0639\u062f. \u062b\u0628\u0651\u062a \u0625\u0636\u0627\u0641\u0629 \u0645\u0635\u0627\u062f\u0631 \u0645\u0646 \u0642\u0633\u0645 \u00ab\u0627\u0644\u0625\u0636\u0627\u0641\u0627\u062a\u00bb \u0639\u0634\u0627\u0646 \u062a\u0638\u0647\u0631 \u0645\u0635\u0627\u062f\u0631 TorBox \u0647\u0646\u0627."
+        : "\u0645\u0635\u0627\u062f\u0631 TorBox \u062a\u062d\u062a\u0627\u062c \u062a\u0633\u062c\u064a\u0644 \u062f\u062e\u0648\u0644 \u062d\u0633\u0627\u0628 TorBox \u0627\u0644\u062e\u0627\u062f\u0645\u064a \u0648\u0625\u0636\u0627\u0641\u0629 \u0645\u0635\u0627\u062f\u0631 \u0645\u062b\u0628\u062a\u0629. \u0633\u062c\u0651\u0644 \u062f\u062e\u0648\u0644\u0643 \u0639\u0634\u0627\u0646 \u062a\u0631\u062a\u0628\u0637 \u0625\u0636\u0627\u0641\u0627\u062a\u0643 \u0628\u062d\u0633\u0627\u0628\u0643 \u0648\u062a\u0638\u0647\u0631 \u0645\u0635\u0627\u062f\u0631\u0647\u0627 \u0647\u0646\u0627."}),
+      logged ? null : el("div", {className: "tbx-actions"},
+        el("button", {type: "button", className: "tbx-btn tbx-pri", textContent: "\u062a\u0633\u062c\u064a\u0644 \u062f\u062e\u0648\u0644 \u062d\u0633\u0627\u0628 TorBox",
+          onclick: () => openTorboxLogin()})));
+    return;
+  }
+  try {
+    const picks = await findScenePicks(scene);
+    if (!picks.length) {
       box.replaceChildren(
         el("p", {className: "tbx-note",
-          textContent: "ما لقيت هذا الفيلم في كتالوجات إضافاتك بعد البحث بالعنوان والاستوديو والمؤدية والسنة. أزرار Filester وFileditch و«تشغيل هنا» فوق تبقى كما هي."}),
+          textContent: "\u0645\u0627 \u0644\u0642\u064a\u062a \u0647\u0630\u0627 \u0627\u0644\u0641\u064a\u0644\u0645 \u0641\u064a \u0643\u062a\u0627\u0644\u0648\u062c\u0627\u062a \u0625\u0636\u0627\u0641\u0627\u062a\u0643 \u0628\u0639\u062f \u0627\u0644\u0628\u062d\u062b \u0628\u0627\u0644\u0639\u0646\u0648\u0627\u0646 \u0648\u0627\u0644\u0627\u0633\u062a\u0648\u062f\u064a\u0648 \u0648\u0627\u0644\u0645\u0624\u062f\u064a\u0629 \u0648\u0627\u0644\u0633\u0646\u0629. \u0623\u0632\u0631\u0627\u0631 Filester \u0648Fileditch \u0648\u00ab\u062a\u0634\u063a\u064a\u0644 \u0647\u0646\u0627\u00bb \u0641\u0648\u0642 \u062a\u0628\u0642\u0649 \u0643\u0645\u0627 \u0647\u064a."}),
         el("div", {className: "tbx-actions"},
-          el("button", {type: "button", className: "tbx-btn", textContent: "إعادة البحث في الإضافات",
+          el("button", {type: "button", className: "tbx-btn", textContent: "\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0628\u062d\u062b \u0641\u064a \u0627\u0644\u0625\u0636\u0627\u0641\u0627\u062a",
             onclick: () => { searchCache.clear(); scanCache.clear(); loadSceneSources(scene, box); }})));
       return;
     }
-    const top = scored[0].score;
-    const picks = scored.filter(it => it.score >= top - 10).slice(0, 3);
     const ids = [...new Set(picks.map(it => String(it.m.id)))];
-    const names = [...new Set(picks.map(it => it.m.name).filter(Boolean))];
     const head = el("p", {className: "tbx-note tbx-shead",
-      textContent: "اضغط أي مصدر ويشتغل فوق بدل الصورة."});
+      textContent: "\u0627\u0636\u063a\u0637 \u0623\u064a \u0645\u0635\u062f\u0631 \u0648\u064a\u0634\u062a\u063a\u0644 \u0641\u0648\u0642 \u0628\u062f\u0644 \u0627\u0644\u0635\u0648\u0631\u0629."});
     const inner = el("div", {});
     box.replaceChildren(head, inner);
     await loadStreamsInto(inner, picks[0].m.type || "movie", ids, scene.title);
   } catch (e) {
     box.replaceChildren(
-      el("p", {className: "tbx-note", textContent: "تعذّر جلب مصادر TorBox الآن. حاول مرة ثانية."}),
+      el("p", {className: "tbx-note", textContent: "\u062a\u0639\u0630\u0651\u0631 \u062c\u0644\u0628 \u0645\u0635\u0627\u062f\u0631 TorBox \u0627\u0644\u0622\u0646. \u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u062b\u0627\u0646\u064a\u0629."}),
       el("div", {className: "tbx-actions"},
-        el("button", {type: "button", className: "tbx-btn", textContent: "إعادة المحاولة",
+        el("button", {type: "button", className: "tbx-btn", textContent: "\u0625\u0639\u0627\u062f\u0629 \u0627\u0644\u0645\u062d\u0627\u0648\u0644\u0629",
           onclick: () => loadSceneSources(scene, box)})));
   }
 }
@@ -971,7 +1052,7 @@ function init(opts) {
 
 window.TBX = {
   init, toast, searchInto, searchAddons, renderRows, renderInstalled, syncPull,
-  mountAddonsPage, loadSceneSources, openItem, installAddon, updateAddons, deleteAddon, restoreBackup, updateSyncStatus,
+  mountAddonsPage, loadSceneSources, checkSceneTB, clearTBCheckCache, tbState, openTorboxLogin, openItem, installAddon, updateAddons, deleteAddon, restoreBackup, updateSyncStatus,
   get addons() { return addons || []; },
   get syncText() { return syncText; }
 };
